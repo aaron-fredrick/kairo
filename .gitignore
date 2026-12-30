@@ -22,6 +22,7 @@ wheels/
 .installed.cfg
 *.egg
 .pytest_cache/
+.ruff_cache/
 tests/.pytest_db/
 .coverage
 .coverage.*
@@ -55,7 +56,6 @@ apps/web/.svelte-kit/
 .env.test.local
 .env.production.local
 
-.dockerignore
 
 # Databases, Cache & Storage
 *.db
