@@ -33,6 +33,9 @@ docker compose -f deploy/standard/compose.yaml up -d
 Open <http://localhost>. For HTTPS, point a domain name at the server, open ports 80 and 443, and add
 `KAIRO_ADDRESS=chat.example.org` to `deploy/standard/.env`. Caddy gets the certificate itself.
 
+If another program already uses port 80 or 443, set `HTTP_PORT` and `HTTPS_PORT` in the same file. For
+Swarm, set them in the shell that runs `docker stack deploy`.
+
 More copies of the services that do the work:
 
 ```shell

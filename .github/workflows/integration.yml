@@ -67,13 +67,14 @@ jobs:
     env:
       KAIRO_CORE_IMAGE: kairo-core:test
       KAIRO_GATEWAY_IMAGE: kairo-gateway:test
+      # Something on GitHub's computers sometimes uses port 443 already.
+      HTTP_PORT: 18080
+      HTTPS_PORT: 18443
+      URL: http://localhost:18080
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Solo, url: "http://localhost:8000" }
-          - { name: Standard, url: "http://localhost" }
-          - { name: Swarm, url: "http://localhost" }
+        name: [Solo, Standard, Swarm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -82,6 +83,8 @@ jobs:
       - run: docker build -t "$KAIRO_GATEWAY_IMAGE" apps/gateway
         if: matrix.name != 'Solo'
 
+      - name: Show what uses ports 80 and 443
+        run: sudo ss -tanp '( sport = :80 or sport = :443 )'
       - name: Start Solo
         if: matrix.name == 'Solo'
         run: |
@@ -106,12 +109,8 @@ jobs:
         run: >-
           curl --fail --silent --show-error --output /dev/null
           --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
-        env:
-          URL: ${{ matrix.url }}
       - name: Chat and share a picture
         run: uv run --project apps/core python dev/check_setup.py "$URL"
-        env:
-          URL: ${{ matrix.url }}
       - name: Check that Prometheus reads core's metrics
         if: matrix.name == 'Standard'
         run: |
