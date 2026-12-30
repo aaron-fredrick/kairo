@@ -19,7 +19,8 @@ services:
 
   jaeger:
     # Keeps the latest traces in memory, so they are gone after a restart.
-    image: jaegertracing/jaeger:2.23.0
+    # Stay on 2.20: later versions removed the addresses that Grafana asks for traces.
+    image: jaegertracing/jaeger:2.20.0
     restart: unless-stopped
 
   prometheus:

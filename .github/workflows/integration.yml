@@ -124,6 +124,7 @@ jobs:
           fetch() { docker exec kairo-prometheus-1 wget -qO- "$1" || true; }
           for _ in $(seq 30); do
             metrics="$(fetch 'http://localhost:9090/api/v1/query?query=target_info')"
+            # The same addresses that Grafana asks.
             traces="$(fetch 'http://jaeger:16686/api/services')"
             # One trace that begins in core and goes on in a worker.
             shared="$(fetch 'http://jaeger:16686/api/traces?service=kairo-worker&limit=1')"
