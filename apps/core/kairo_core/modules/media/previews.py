@@ -1,11 +1,39 @@
 """Makes previews, for core itself and for the separate worker."""
 
 import asyncio
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+
+from opentelemetry import metrics, trace
+from opentelemetry.context import Context
 
 from kairo_core.infra.storage import FileStorage
 from kairo_core.modules.media.images import render_thumbnails
 from kairo_core.modules.media.keys import blob_key, thumbnail_key
+
+_tracer = trace.get_tracer(__name__)
+_duration = metrics.get_meter(__name__).create_histogram(
+    "kairo.previews.duration", unit="s", description="Time to make the previews of one file."
+)
+
+
+@contextmanager
+def trace_previews(parent: Context) -> Iterator[None]:
+    """Measure making one file's previews, as part of the trace of the message it came with."""
+    started = time.perf_counter()
+    attributes: dict[str, str] = {}
+    try:
+        with _tracer.start_as_current_span(
+            "make previews", context=parent, kind=trace.SpanKind.CONSUMER
+        ):
+            yield
+    except Exception as error:
+        attributes["error.type"] = type(error).__name__
+        raise
+    finally:
+        _duration.record(time.perf_counter() - started, attributes)
 
 
 @dataclass(frozen=True)

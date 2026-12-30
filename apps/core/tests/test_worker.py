@@ -1,6 +1,7 @@
 """The separate worker, connected to a running core and sharing its files."""
 
 import asyncio
+import shutil
 
 import httpx
 import pytest
@@ -8,6 +9,7 @@ from fakeredis import FakeServer
 from fakeredis.aioredis import FakeRedis
 
 from kairo_core.infra.storage import LocalFileStorage
+from kairo_core.infra.storage_identity import WrongStorageError
 from kairo_core.modules.media.preview_queue import RedisPreviewQueue
 from kairo_core.worker import Worker
 from tests.conftest import join, make_image
@@ -124,6 +126,24 @@ async def test_a_file_that_keeps_ending_the_worker_gets_a_plain_tile(
         raise AssertionError("the file was opened again")
 
     monkeypatch.setattr("kairo_core.worker.store_previews", must_not_open)
+    await bench.work()
+    assert _attachment(guest)["thumbnails_ready"] is True
+
+
+async def test_a_worker_keeps_the_job_when_its_folder_disappears(core, redis_server, tmp_path):
+    guest = join(core)
+    _send_image(guest)
+    bench = Bench(core, redis_server, tmp_path)
+    mounted = tmp_path / "data"
+    mounted.rename(tmp_path / "unmounted")
+    with pytest.raises(WrongStorageError, match="not mounted"):
+        await bench.work()
+    assert not list(mounted.rglob("*.webp")), "nothing may land on the wrong disk"
+    assert _attachment(guest)["thumbnails_ready"] is False
+
+    shutil.rmtree(mounted, ignore_errors=True)
+    (tmp_path / "unmounted").rename(mounted)
+    await asyncio.sleep(RETRY_SECONDS * 2)
     await bench.work()
     assert _attachment(guest)["thumbnails_ready"] is True
 

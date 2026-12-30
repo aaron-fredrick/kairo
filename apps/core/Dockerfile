@@ -12,7 +12,7 @@ FROM python:3.12-slim AS python
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
 WORKDIR /app
 COPY apps/core/pyproject.toml apps/core/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project --extra otel --compile-bytecode
+RUN uv sync --frozen --no-dev --no-install-project --compile-bytecode
 
 FROM python:3.12-slim
 # Renders previews of PDF files.

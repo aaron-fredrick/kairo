@@ -8,6 +8,7 @@ import uuid
 
 import structlog
 from fastapi import WebSocket, WebSocketDisconnect, status
+from opentelemetry import metrics, trace
 
 from kairo_core.container import Container
 from kairo_core.errors import KairoError, UnauthorizedError
@@ -17,6 +18,12 @@ from kairo_core.modules.auth.schemas import UserSummary
 from kairo_core.modules.message.schemas import parse_outgoing
 
 logger = structlog.get_logger(__name__)
+
+_tracer = trace.get_tracer(__name__)
+# The gateway counts its own under the same name.
+_connections = metrics.get_meter(__name__).create_up_down_counter(
+    "kairo.connections.active", unit="{connection}", description="Open live connections."
+)
 
 _MAX_QUEUED_EVENTS = 200
 _TYPING_INTERVAL_SECONDS = 2
@@ -49,6 +56,7 @@ class LiveConnection:
         """Serve the connection until either side ends it."""
         presence = self._container.presence
         leave_users = None
+        _connections.add(1)
         try:
             leave_users = await self._container.events.subscribe(USERS_CHANNEL, self._on_user_event)
             await self._follow_rooms(room_ids)
@@ -57,6 +65,7 @@ class LiveConnection:
             await self._announce(is_online=True)
             await self._serve()
         finally:
+            _connections.add(-1)
             if leave_users:
                 await leave_users()
             await self._follow_rooms(set())
@@ -115,7 +124,9 @@ class LiveConnection:
             case "typing":
                 await self._announce_typing(body.get("room_id"))
             case "send_message":
-                await self._send_message(body)
+                # Each message is a trace of its own; the connection stays open for hours.
+                with _tracer.start_as_current_span("send_message", kind=trace.SpanKind.SERVER):
+                    await self._send_message(body)
             case _:
                 await self._refuse("Unknown event", body.get("nonce"))
 

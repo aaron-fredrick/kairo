@@ -1,4 +1,4 @@
-"""Command line: `python -m kairo_core [init | migrate | worker]`."""
+"""Command line: `python -m kairo_core [init | migrate | worker | accept-storage]`."""
 
 import argparse
 import asyncio
@@ -10,7 +10,9 @@ import uvicorn
 from pydantic import ValidationError
 
 from kairo_core.config import Settings, WorkerSettings
+from kairo_core.container import Container
 from kairo_core.infra.database import Database
+from kairo_core.infra.storage_identity import WrongStorageError
 from kairo_core.worker import run_worker
 
 _ENV_FILE = Path(".env")
@@ -24,9 +26,9 @@ def main() -> int:
         "command",
         nargs="?",
         default="serve",
-        choices=["serve", "init", "migrate", "worker"],
+        choices=["serve", "init", "migrate", "worker", "accept-storage"],
         help="serve (default); init: write a .env with new secrets; migrate: update the database; "
-        "worker: make previews for core",
+        "worker: make previews for core; accept-storage: use this file storage from now on",
     )
     command = parser.parse_args().command
     if command == "init":
@@ -34,14 +36,17 @@ def main() -> int:
     try:
         # The checker cannot know that missing values are read from the environment.
         if command == "worker":
-            asyncio.run(run_worker(WorkerSettings()))  # pyright: ignore[reportCallIssue]
-            return 0
+            return _work(WorkerSettings())  # pyright: ignore[reportCallIssue]
         settings = Settings()  # pyright: ignore[reportCallIssue]
     except ValidationError as error:
         _explain(error)
         return 1
     if command == "migrate":
         asyncio.run(_migrate(settings))
+        return 0
+    if command == "accept-storage":
+        asyncio.run(_accept_storage(settings))
+        print("This file storage now belongs to the server. Start core and the workers again.")
         return 0
     uvicorn.run(
         "kairo_core.app:create_app",
@@ -68,6 +73,24 @@ def _write_env_file() -> int:
     print(f"Wrote {_ENV_FILE.resolve()}.")
     print("Sign in as 'admin' with the ADMIN_PASSWORD in that file.")
     return 0
+
+
+def _work(settings: WorkerSettings) -> int:
+    try:
+        asyncio.run(run_worker(settings))
+    except WrongStorageError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+async def _accept_storage(settings: Settings) -> None:
+    container = await Container.open(settings)
+    try:
+        async with container.open_services() as services:
+            await services.guild.accept_storage(container.storage)
+    finally:
+        await container.close()
 
 
 async def _migrate(settings: Settings) -> None:

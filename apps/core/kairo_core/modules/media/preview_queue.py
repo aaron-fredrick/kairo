@@ -7,8 +7,13 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 import structlog
+from opentelemetry.context import Context
+from opentelemetry.propagate import extract
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, ResponseError
+
+from kairo_core.modules.media.previews import trace_previews
+from kairo_core.observability.telemetry import trace_headers
 
 logger = structlog.get_logger(__name__)
 
@@ -27,17 +32,19 @@ class LocalPreviewQueue:
 
     def __init__(self, render: Callable[[int], Awaitable[None]]) -> None:
         self._render = render
-        self._queue: asyncio.Queue[int] = asyncio.Queue()
+        # With the trace that each file belongs to.
+        self._queue: asyncio.Queue[tuple[int, dict[str, str]]] = asyncio.Queue()
 
     async def enqueue(self, attachment_ids: Iterable[int]) -> None:
         for attachment_id in attachment_ids:
-            self._queue.put_nowait(attachment_id)
+            self._queue.put_nowait((attachment_id, trace_headers()))
 
     async def run(self) -> None:
         while True:
-            attachment_id = await self._queue.get()
+            attachment_id, trace = await self._queue.get()
             try:
-                await self._render(attachment_id)
+                with trace_previews(extract(trace)):
+                    await self._render(attachment_id)
             except Exception:
                 logger.exception("thumbnail_failed", attachment_id=attachment_id)
             finally:
@@ -48,6 +55,7 @@ class LocalPreviewQueue:
 class PreviewJob:
     entry_id: str
     attachment_id: int
+    trace: Context
 
 
 class RedisPreviewQueue:
@@ -65,7 +73,9 @@ class RedisPreviewQueue:
         try:
             for attachment_id in attachment_ids:
                 await self._redis.xadd(
-                    _STREAM, {"attachment_id": attachment_id}, maxlen=_MAX_WAITING
+                    _STREAM,
+                    {"attachment_id": attachment_id, **trace_headers()},
+                    maxlen=_MAX_WAITING,
                 )
         except RedisError:
             # The message is already saved, so failing the request would mislead the sender.
@@ -121,7 +131,7 @@ class RedisPreviewQueue:
 def _first_job(entries: list) -> PreviewJob | None:
     for entry_id, fields in entries:
         if fields:
-            return PreviewJob(entry_id, int(fields["attachment_id"]))
+            return PreviewJob(entry_id, int(fields["attachment_id"]), extract(fields))
     return None
 
 

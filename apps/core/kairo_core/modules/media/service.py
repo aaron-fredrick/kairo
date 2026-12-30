@@ -4,10 +4,11 @@ import mimetypes
 import secrets
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import structlog
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +26,12 @@ logger = structlog.get_logger(__name__)
 _DEFAULT_MIME = "application/octet-stream"
 _MAX_FILENAME_LENGTH = 255
 _STAGED_LIFETIME = timedelta(hours=24)
+
+
+@dataclass(frozen=True)
+class Usage:
+    files: int
+    size_bytes: int
 
 
 class MediaService:
@@ -134,6 +141,15 @@ class MediaService:
     async def list_attachments_without_previews(self) -> list[int]:
         query = select(Attachment.id).join(Upload).where(Upload.thumbnails_ready.is_(False))
         return list(await self._db.scalars(query))
+
+    async def get_usage(self) -> Usage:
+        """Count the stored files, without their previews."""
+        row = (
+            await self._db.execute(
+                select(func.count(), func.coalesce(func.sum(Upload.size_bytes), 0))
+            )
+        ).one()
+        return Usage(files=row[0], size_bytes=row[1])
 
     async def delete_unused_files(self) -> None:
         """Delete files that were uploaded but never used."""

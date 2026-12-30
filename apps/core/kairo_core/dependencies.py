@@ -12,6 +12,7 @@ from kairo_core.container import Container, Services
 from kairo_core.errors import ForbiddenError, UnauthorizedError
 from kairo_core.infra.events import EventBus
 from kairo_core.infra.rate_limit import RateLimiter
+from kairo_core.modules.admin.service import AdminService
 from kairo_core.modules.auth.models import User
 from kairo_core.modules.auth.service import AuthService
 from kairo_core.modules.guild.membership import MembershipService
@@ -97,6 +98,10 @@ def _get_messages(services: _ServicesDep) -> MessageService:
     return services.messages
 
 
+def _get_admin(services: _ServicesDep) -> AdminService:
+    return services.admin
+
+
 def _get_user(authenticated: _AuthenticatedDep) -> User:
     return authenticated[0]
 
@@ -115,6 +120,7 @@ RoleServiceDep = Annotated[RoleService, Depends(_get_roles)]
 MembershipServiceDep = Annotated[MembershipService, Depends(_get_members)]
 MediaServiceDep = Annotated[MediaService, Depends(_get_media)]
 MessageServiceDep = Annotated[MessageService, Depends(_get_messages)]
+AdminServiceDep = Annotated[AdminService, Depends(_get_admin)]
 CurrentUser = Annotated[User, Depends(_get_user)]
 CurrentSessionId = Annotated[str, Depends(_get_session_id)]
 

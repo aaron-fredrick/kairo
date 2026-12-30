@@ -17,6 +17,8 @@ from kairo_core.errors import (
     UnavailableError,
 )
 from kairo_core.infra.database import lock_until_commit
+from kairo_core.modules.audit.models import Action
+from kairo_core.modules.audit.service import AuditService
 from kairo_core.modules.auth.models import AccountStatus, Session, User
 from kairo_core.modules.auth.tokens import (
     AccessClaims,
@@ -46,10 +48,13 @@ class SignedIn:
 
 
 class AuthService:
-    def __init__(self, db: AsyncSession, settings: Settings, tokens: AccessTokens) -> None:
+    def __init__(
+        self, db: AsyncSession, settings: Settings, tokens: AccessTokens, audit: AuditService
+    ) -> None:
         self._db = db
         self._settings = settings
         self._tokens = tokens
+        self._audit = audit
 
     async def create_guest(self) -> User:
         await self._check_guest_capacity()
@@ -71,6 +76,7 @@ class AuthService:
         """Turn a guest into a registered user, who keeps everything they did as a guest."""
         if not guest.is_anonymous:
             raise InvalidRequestError("You already have an account")
+        self._audit.record(Action.ACCOUNT_CREATED, guest.id, detail=f"was {guest.username}")
         guest.username = username.lower()
         guest.hashed_password = await hash_password(password)
         guest.is_anonymous = False
@@ -87,6 +93,9 @@ class AuthService:
         is_valid = await verify_password(password, hashed or _DUMMY_HASH)
         if user is None or hashed is None or not is_valid:
             logger.warning("login_failed")
+            if user:
+                self._audit.record(Action.SIGN_IN_FAILED, None, target_id=user.id)
+                await self._db.commit()
             raise UnauthorizedError("Invalid username or password")
         return user
 
@@ -101,6 +110,7 @@ class AuthService:
         await self._db.execute(
             delete(Session).where(Session.user_id == user.id, Session.id != session_id)
         )
+        self._audit.record(Action.PASSWORD_CHANGED, user.id)
         await self._db.commit()
 
     async def reset_password(self, user: User) -> str:
@@ -135,11 +145,14 @@ class AuthService:
         if row is None:
             raise UnauthorizedError("Session expired, please join again")
         user = await self._db.get_one(User, row.user_id)
+        user.last_seen_at = datetime.now(UTC)
         await self._db.commit()
         return self._signed_in(user, row.id, replacement)
 
-    async def logout(self, session_id: str) -> None:
+    async def logout(self, user: User, session_id: str) -> None:
         await self._db.execute(delete(Session).where(Session.id == session_id))
+        user.last_seen_at = datetime.now(UTC)
+        self._audit.record(Action.SIGNED_OUT, user.id)
         await self._db.commit()
 
     async def authenticate(self, access_token: str) -> tuple[User, str]:
@@ -187,6 +200,27 @@ class AuthService:
     async def list_banned(self) -> list[User]:
         query = select(User).where(User.status == AccountStatus.BANNED).order_by(User.username)
         return list(await self._db.scalars(query))
+
+    async def search_people(self, search: str, offset: int, limit: int) -> tuple[int, list[User]]:
+        """Return how many names contain the text, and some of them; last seen first."""
+        matches = User.username.contains(search.strip().lower(), autoescape=True)
+        total = await self._db.scalar(select(func.count()).select_from(User).where(matches))
+        query = (
+            select(User)
+            .where(matches)
+            .order_by(User.last_seen_at.desc().nulls_last(), User.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return total or 0, list(await self._db.scalars(query))
+
+    async def count_sessions(self, user_ids: Iterable[int]) -> dict[int, int]:
+        rows = await self._db.execute(
+            select(Session.user_id, func.count())
+            .where(Session.user_id.in_(user_ids), Session.expires_at > datetime.now(UTC))
+            .group_by(Session.user_id)
+        )
+        return {user_id: count for user_id, count in rows}
 
     async def set_avatar(self, user: User, avatar_hash: str) -> None:
         user.pfp_hash = avatar_hash
@@ -241,7 +275,7 @@ class AuthService:
         except IntegrityError:
             return False  # the savepoint keeps the transaction usable
 
-    async def sign_in(self, user: User) -> SignedIn:
+    async def sign_in(self, user: User, action: Action = Action.SIGNED_IN) -> SignedIn:
         refresh_token = new_refresh_token()
         session_id = secrets.token_hex(16)
         self._db.add(
@@ -252,6 +286,8 @@ class AuthService:
                 expires_at=self._expiry(),
             )
         )
+        user.last_seen_at = datetime.now(UTC)
+        self._audit.record(action, user.id)
         await self._db.commit()
         logger.info("signed_in", user_id=user.id)
         return self._signed_in(user, session_id, refresh_token)

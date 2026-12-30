@@ -11,11 +11,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from kairo_core import health, server_info
+from kairo_core import VERSION, health, server_info
 from kairo_core.config import Settings
 from kairo_core.container import Container
 from kairo_core.errors import KairoError
 from kairo_core.middleware import BodyLimitMiddleware, IpFilterMiddleware
+from kairo_core.modules.admin import router as admin
 from kairo_core.modules.auth import router as auth
 from kairo_core.modules.guild import router as guild
 from kairo_core.modules.media import internal as media_internal
@@ -24,18 +25,20 @@ from kairo_core.modules.message import router as message
 from kairo_core.modules.realtime import internal as realtime_internal
 from kairo_core.modules.realtime import router as realtime
 from kairo_core.observability.logging import configure_logging
-from kairo_core.observability.metrics import add_metrics
-from kairo_core.observability.tracing import add_tracing
+from kairo_core.observability.requests import RequestTelemetryMiddleware
+from kairo_core.observability.telemetry import flush_telemetry, start_telemetry
 
 logger = structlog.get_logger(__name__)
 
 _MAINTENANCE_INTERVAL_SECONDS = 3600
+_SERVICE_NAME = "kairo-core"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     # The checker cannot know that missing values are read from the environment.
     settings = settings or Settings()  # pyright: ignore[reportCallIssue]
-    configure_logging(settings.log_level, settings.log_json)
+    start_telemetry(_SERVICE_NAME)
+    configure_logging(settings.log_level, settings.log_json, _SERVICE_NAME)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -54,15 +57,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await container.close()
+            await asyncio.to_thread(flush_telemetry)
 
-    app = FastAPI(title="Kairo core", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        # It would record whole addresses, with search texts and invite codes in them.
+        # RequestTelemetryMiddleware does the same job without.
+        telemetry={"tracing": False, "metrics": False, "logs": False},
+        title="Kairo core",
+        version=VERSION,
+        lifespan=lifespan,
+    )
     app.add_exception_handler(KairoError, _handle_kairo_error)
     _add_middleware(app, settings)
     _add_routes(app, settings)
-    if settings.metrics_enabled:
-        add_metrics(app)
-    if settings.otel_enabled:
-        add_tracing(app)
     if settings.web_dir:
         _serve_web_app(app, settings.web_dir)
     return app
@@ -72,6 +79,9 @@ async def _prepare(container: Container) -> None:
     async with container.open_services() as services:
         await services.auth.ensure_superadmin()
         await services.guild.prepare_new_server()
+    # In a session of its own: copies that start together take turns here.
+    async with container.open_services() as services:
+        container.storage_id = await services.guild.check_storage(container.storage)
 
 
 async def _maintain_regularly(container: Container) -> None:
@@ -83,6 +93,7 @@ async def _maintain_regularly(container: Container) -> None:
                 await container.previews.enqueue(missing)
                 await services.auth.delete_expired_sessions()
                 await services.media.delete_unused_files()
+                await services.audit.delete_old(container.settings.audit_days)
         except Exception:
             logger.exception("maintenance_failed")
         await asyncio.sleep(_MAINTENANCE_INTERVAL_SECONDS)
@@ -100,6 +111,7 @@ def _add_middleware(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(
         IpFilterMiddleware, allowed=settings.allowed_ips, blocked=settings.blocked_ips
     )
+    app.add_middleware(RequestTelemetryMiddleware)
 
 
 def _add_routes(app: FastAPI, settings: Settings) -> None:
@@ -116,6 +128,7 @@ def _add_routes(app: FastAPI, settings: Settings) -> None:
         media.data_router,
         media.avatar_router,
         realtime.router,
+        admin.router,
     ):
         app.include_router(router)
     if settings.internal_secret:

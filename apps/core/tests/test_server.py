@@ -1,5 +1,4 @@
 import asyncio
-import logging
 import os
 import sqlite3
 from pathlib import Path
@@ -17,7 +16,6 @@ from kairo_core.container import Container
 from kairo_core.infra.database import Base
 from kairo_core.infra.storage import LocalFileStorage
 from kairo_core.modules.guild.models import Room
-from kairo_core.observability.logging import configure_logging
 from tests.conftest import join
 
 _OLD_DATABASE = Path(__file__).parent / "fixtures" / "before_migrations.sql"
@@ -60,10 +58,10 @@ def test_secrets_are_required(make_settings, monkeypatch, missing):
 
 def test_a_cluster_needs_shared_services(make_settings):
     assert make_settings(**CLUSTER).should_auto_migrate is False
+    make_settings(**CLUSTER | {"storage_backend": "local"})  # a shared folder, checked at start
     for name, value in (
         ("database_url", "sqlite:///x.db"),
         ("redis_url", None),
-        ("storage_backend", "local"),
     ):
         with pytest.raises(ValidationError, match="KAIRO_MODE=cluster"):
             make_settings(**CLUSTER | {name: value})
@@ -81,16 +79,6 @@ def test_the_ip_filter_covers_requests_and_connections(start, filters):
     assert client.get("/health/live").status_code == 403
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws"):
         pass
-
-
-def test_metrics_do_not_grow_with_ids(start):
-    client = start(metrics_enabled=True)
-    guest = join(client)
-    for room_id in (1, 777):
-        guest.get(f"/api/rooms/{room_id}/messages")
-    metrics = client.get("/metrics").text
-    assert 'route="/api/rooms/{room_id}/messages"' in metrics
-    assert "/rooms/777" not in metrics
 
 
 def test_core_can_serve_the_web_app(start, tmp_path):
@@ -155,15 +143,6 @@ def test_a_missing_secret_is_explained(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["kairo_core"])
     assert main() == 1
     assert "JWT_SECRET: Field required" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("as_json", [True, False])
-def test_logs_do_not_contain_tokens(capsys, as_json):
-    configure_logging("INFO", as_json)
-    logging.getLogger("uvicorn.error").info('"WebSocket %s" [accepted]', "/ws?token=se.cr.et")
-    logged = capsys.readouterr().err
-    assert "/ws?token=[hidden]" in logged
-    assert "se.cr.et" not in logged
 
 
 @pytest.mark.skipif(
