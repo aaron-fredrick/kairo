@@ -11,7 +11,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from pydantic import SecretStr
 
-from kairo_core.config import Settings, StorageBackend
+from kairo_core.config import StorageBackend, StorageSettings
 
 _MISSING_CODES = {"404", "NoSuchKey", "NoSuchBucket", "NotFound"}
 
@@ -116,7 +116,7 @@ def _reveal(secret: SecretStr | None) -> str | None:
     return secret.get_secret_value() if secret else None
 
 
-async def open_storage(settings: Settings) -> FileStorage:
+async def open_storage(settings: StorageSettings) -> FileStorage:
     if settings.storage_backend is StorageBackend.LOCAL:
         storage = LocalFileStorage(settings.data_dir)
         await storage.ping()

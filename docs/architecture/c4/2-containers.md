@@ -4,7 +4,7 @@ A "container" in C4 is an application or a data store, whether or not it runs in
 
 ## Now
 
-A small server is only **core**, a database and a folder. The gateway and Redis are for growing.
+A small server is only **core**, a database and a folder. The gateway, the worker and Redis are for growing.
 
 ```mermaid
 flowchart TB
@@ -14,9 +14,10 @@ flowchart TB
         web["<b>web</b><br/>[Svelte, in the browser]<br/>The interface"]
         core["<b>core</b><br/>[Python, FastAPI]<br/>Accounts, roles, channels, messages,<br/>files, previews"]
         gateway["<b>gateway</b><br/>[Rust, optional]<br/>Live connections, presence"]
+        worker["<b>worker</b><br/>[Python, optional]<br/>Previews"]
         db[("<b>Database</b><br/>[SQLite or PostgreSQL]")]
         files[("<b>File storage</b><br/>[Local folder or S3]")]
-        redis[("<b>Redis</b><br/>[With the gateway or several cores]<br/>Events and presence")]
+        redis[("<b>Redis</b><br/>[With the gateway, the worker or several cores]<br/>Events, presence, jobs")]
     end
 
     member -->|"Uses"| web
@@ -27,7 +28,10 @@ flowchart TB
     gateway <-->|"Events, presence"| redis
     core -->|"Reads and writes<br/>[SQL]"| db
     core -->|"Reads and writes"| files
-    core <-->|"Events, presence"| redis
+    core <-->|"Events, presence, jobs"| redis
+    worker -->|"Takes jobs"| redis
+    worker -->|"Reads and writes"| files
+    worker -->|"Reports results<br/>[HTTP, internal]"| core
 
     classDef person fill:#1e3a5f,stroke:#3b82f6,color:#dbeafe
     classDef system fill:#14532d,stroke:#22c55e,color:#dcfce7
@@ -35,7 +39,7 @@ flowchart TB
     classDef external fill:#292524,stroke:#a8a29e,color:#e7e5e4
     classDef planned fill:#1f2937,stroke:#9ca3af,color:#e5e7eb,stroke-dasharray:6 4
     class member person
-    class web,core,gateway system
+    class web,core,gateway,worker system
     class db,files,redis store
 ```
 
@@ -51,7 +55,7 @@ flowchart TB
         proxy["<b>Reverse proxy</b><br/>[Any: Caddy, Nginx, Traefik]<br/>One address, HTTPS"]
         core["<b>core</b><br/>[Python, FastAPI]<br/>All rules and all data"]
         gateway["<b>gateway</b><br/>[Rust]<br/>Live connections, presence"]
-        worker["<b>worker</b><br/>[Python]<br/>Previews, push, clean-up"]
+        worker["<b>worker</b><br/>[Python]<br/>Previews, push"]
         voice["<b>voice</b><br/>[LiveKit]<br/>Carries call audio"]
         redis[("<b>Redis</b><br/>Events, presence, jobs")]
         db[("<b>Database</b><br/>[PostgreSQL]")]
@@ -81,9 +85,9 @@ flowchart TB
     classDef external fill:#292524,stroke:#a8a29e,color:#e7e5e4
     classDef planned fill:#1f2937,stroke:#9ca3af,color:#e5e7eb,stroke-dasharray:6 4
     class member person
-    class web,core,gateway system
+    class web,core,gateway,worker system
     class db,files,redis store
-    class client,worker,voice planned
+    class client,voice planned
     class proxy external
 ```
 

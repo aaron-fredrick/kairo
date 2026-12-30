@@ -1,0 +1,25 @@
+# Used by the Standard and Swarm setups. With a domain name as address, Caddy gets a certificate
+# and serves HTTPS by itself.
+
+{$KAIRO_ADDRESS::80} {
+	encode zstd gzip
+
+	# Only for Kairo's own services.
+	@internal path /internal /internal/* /metrics
+	handle @internal {
+		respond 404
+	}
+
+	handle /ws {
+		reverse_proxy gateway:8100 {
+			# Wait for a copy that is just restarting.
+			lb_try_duration 5s
+		}
+	}
+
+	handle {
+		reverse_proxy core:8000 {
+			lb_try_duration 5s
+		}
+	}
+}

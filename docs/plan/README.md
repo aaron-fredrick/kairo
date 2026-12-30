@@ -13,7 +13,7 @@ How the parts fit together is in [Architecture](../architecture/README.md).
 | [1. Foundation](#phase-1-foundation) | A core that starts, is tested, and does not leak private data | In progress |
 | [2. Gateway](#phase-2-gateway) | Live connections in their own application | Done |
 | [3. Servers and interface](#phase-3-servers-and-interface) | Channels, roles, invites and a proper interface | Built and tested; not yet used by a real group |
-| [4. Hosting](#phase-4-hosting) | Prepared setups and guides for every way to host | Planned |
+| [4. Hosting](#phase-4-hosting) | Prepared setups and guides for every way to host | Started |
 | [5. Client and voice](#phase-5-client-and-voice) | Desktop and Android app, with calls | Planned |
 
 A phase is finished when everything under "Done when" is true, not when its code is written.
@@ -26,7 +26,7 @@ A phase is finished when everything under "Done when" is true, not when its code
 - [x] Carry over main's features: guests, staff, rooms, messages, files, avatars, presence
 - [x] A test for every problem found in the old code (below)
 - [x] CI that tests what is in the repository, and a container image
-- [ ] Remove the folders of the previous design
+- [x] Remove the folders of the previous design
 
 Problems in the old code that this phase removes:
 
@@ -72,9 +72,12 @@ app works against core.
 
 ### Phase 4: Hosting
 
-- [ ] Compose files for Solo and Standard; Swarm stack; Kubernetes manifests
+- [x] Compose files for Solo and Standard, and a Swarm stack ([deploy](../../deploy/README.md))
+- [ ] Kubernetes manifests
 - [ ] Installation without containers on Windows, macOS and Linux
-- [ ] Separate worker, with push notifications
+- [x] Separate worker for previews, in any number of copies
+- [x] Optional monitoring with Prometheus and Grafana
+- [ ] Push notifications
 - [ ] Guides: load balancing, HTTPS, access from the internet, your own PostgreSQL, Redis or
       storage, backup and restore, moving from Solo to Standard
 - [ ] Published images for x86 and ARM

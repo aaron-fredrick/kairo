@@ -1,6 +1,6 @@
 # Running and testing the services together
 
-These scripts start core, the gateway and Redis as separate programs on your computer. You need
+These scripts start core, the gateway, a worker and Redis as separate programs on your computer. You need
 [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs/) and, for the web app, Node.js 22. Docker
 is not needed. Run every command from the repository's root.
 
@@ -27,10 +27,20 @@ uv run --project apps/core pytest dev/tests
 | --- | --- |
 | `test_protocol.py` | Core and the gateway both follow the [event protocol](../docs/architecture/protocol.md) |
 | `test_failover.py` | Six people chat while a copy of the gateway, core or Redis is stopped or killed. Everyone must end up with every message exactly once. |
+| `test_workers.py` | Someone shares pictures while a worker is stopped or killed. Every picture must get its previews. |
 
 Tests with two copies of core need PostgreSQL and are skipped without it. Set
 `KAIRO_TEST_POSTGRES_URL` to a server where databases may be created, and `KAIRO_TEST_REDIS_URL` to
 test with a real Redis.
+
+## Check a server
+
+```shell
+uv run --project apps/core python dev/check_setup.py http://localhost
+```
+
+This signs in to a running server, chats and shares a picture, as a visitor would. It leaves two
+guests and a message behind.
 
 ## Measure
 

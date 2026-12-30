@@ -1,0 +1,148 @@
+# Several servers with Docker Swarm. Run on a manager:
+#
+#   sh deploy/swarm/create-secrets.sh
+#   docker stack deploy -c deploy/swarm/stack.yaml kairo
+#
+# The database, the files and the proxy stay on the server labelled for them:
+#
+#   docker node update --label-add kairo.data=true <server>
+
+version: "3.8"
+
+x-placement: &on-data-server
+  constraints: [node.labels.kairo.data == true]
+
+x-storage: &storage
+  STORAGE_BACKEND: s3
+  S3_ENDPOINT_URL: http://storage:8333
+
+x-restart: &restart
+  condition: any
+  delay: 5s
+
+x-update: &update
+  order: start-first
+  failure_action: rollback
+
+services:
+  proxy:
+    image: caddy:2.11-alpine
+    environment:
+      KAIRO_ADDRESS: ${KAIRO_ADDRESS:-:80}
+    # Published by this server itself, because Swarm's own balancer hides visitors' addresses.
+    ports:
+      - { target: 80, published: "${HTTP_PORT:-80}", mode: host }
+      - { target: 443, published: "${HTTPS_PORT:-443}", mode: host }
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - certificates:/data
+    deploy:
+      placement: *on-data-server
+      restart_policy: *restart
+
+  migrate:
+    image: ${KAIRO_CORE_IMAGE:-ghcr.io/aaron-fredrick/kairo-core:latest}
+    command: ["python", "-m", "kairo_core", "migrate"]
+    secrets: [jwt_secret, admin_password, database_url]
+    healthcheck:
+      disable: true
+    deploy:
+      mode: replicated-job
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+
+  core:
+    image: ${KAIRO_CORE_IMAGE:-ghcr.io/aaron-fredrick/kairo-core:latest}
+    environment:
+      <<: *storage
+      KAIRO_MODE: cluster
+      REDIS_URL: redis://redis:6379/0
+      EXTERNAL_WORKER: "true"
+      TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    secrets: [jwt_secret, admin_password, internal_secret, database_url, s3_access_key, s3_secret_key]
+    deploy:
+      replicas: 2
+      restart_policy: *restart
+      update_config: *update
+
+  worker:
+    image: ${KAIRO_CORE_IMAGE:-ghcr.io/aaron-fredrick/kairo-core:latest}
+    command: ["python", "-m", "kairo_core", "worker"]
+    environment:
+      <<: *storage
+      CORE_URL: http://core:8000
+      REDIS_URL: redis://redis:6379/0
+    secrets: [internal_secret, s3_access_key, s3_secret_key]
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: 2
+      restart_policy: *restart
+
+  gateway:
+    image: ${KAIRO_GATEWAY_IMAGE:-ghcr.io/aaron-fredrick/kairo-gateway:latest}
+    environment:
+      CORE_URL: http://core:8000
+      REDIS_URL: redis://redis:6379/0
+    secrets: [internal_secret]
+    deploy:
+      replicas: 2
+      restart_policy: *restart
+      update_config: *update
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: kairo
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_DB: kairo
+    secrets: [postgres_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+    deploy:
+      placement: *on-data-server
+      restart_policy: *restart
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", ""]
+    deploy:
+      restart_policy: *restart
+
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    # Its S3 users come from a file, which is written here from the secrets.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        printf '{"identities":[{"name":"kairo","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List"]}]}' \
+          "$$(cat /run/secrets/s3_access_key)" "$$(cat /run/secrets/s3_secret_key)" > /tmp/s3.json
+        exec weed server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.config=/tmp/s3.json
+    secrets: [s3_access_key, s3_secret_key]
+    volumes:
+      - files:/data
+    deploy:
+      placement: *on-data-server
+      restart_policy: *restart
+
+configs:
+  caddyfile:
+    file: ../proxy/Caddyfile
+
+secrets:
+  jwt_secret: { external: true, name: kairo_jwt_secret }
+  admin_password: { external: true, name: kairo_admin_password }
+  internal_secret: { external: true, name: kairo_internal_secret }
+  database_url: { external: true, name: kairo_database_url }
+  postgres_password: { external: true, name: kairo_postgres_password }
+  s3_access_key: { external: true, name: kairo_s3_access_key }
+  s3_secret_key: { external: true, name: kairo_s3_secret_key }
+
+volumes:
+  database:
+  files:
+  certificates:

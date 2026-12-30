@@ -25,7 +25,18 @@ class StorageBackend(StrEnum):
     S3 = "s3"
 
 
-class Settings(BaseSettings):
+def _require_strong_secret(value: SecretStr | None) -> SecretStr | None:
+    if value is not None and len(value.get_secret_value()) < _MIN_SECRET_LENGTH:
+        raise ValueError(
+            f"must be at least {_MIN_SECRET_LENGTH} characters; "
+            "generate one with `openssl rand -hex 32`"
+        )
+    return value
+
+
+class StorageSettings(BaseSettings):
+    """What every application that opens files needs to know."""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -34,6 +45,39 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    storage_backend: StorageBackend = StorageBackend.LOCAL
+    data_dir: Path = Path("data")
+    s3_bucket: str = "kairo"
+    s3_region: str = "us-east-1"
+    s3_endpoint_url: str | None = None
+    s3_access_key: SecretStr | None = None
+    s3_secret_key: SecretStr | None = None
+
+    log_level: str = "INFO"
+    log_json: bool = False
+
+    @model_validator(mode="after")
+    def _check_storage(self) -> Self:
+        if self.storage_backend is StorageBackend.S3 and not (
+            self.s3_access_key and self.s3_secret_key
+        ):
+            raise ValueError("STORAGE_BACKEND=s3 requires S3_ACCESS_KEY and S3_SECRET_KEY")
+        return self
+
+
+class WorkerSettings(StorageSettings):
+    """Settings of the separate worker, which needs none of core's own secrets."""
+
+    core_url: str
+    redis_url: SecretStr
+    internal_secret: SecretStr
+    # After this time another worker takes over a job that was not finished.
+    job_retry_seconds: float = Field(default=60, gt=0)
+
+    _strong_secrets = field_validator("internal_secret")(_require_strong_secret)
+
+
+class Settings(StorageSettings):
     kairo_mode: DeploymentMode = DeploymentMode.SOLO
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=0, le=65535)
@@ -42,24 +86,20 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr
     admin_password: SecretStr
 
-    database_url: SecretStr = SecretStr("sqlite+aiosqlite:///./data/db/kairo.db")
+    # Unset: a SQLite file in DATA_DIR.
+    database_url: SecretStr = SecretStr("")
     auto_migrate: bool | None = None
     redis_url: SecretStr | None = None
 
-    # Shared with the gateway. Without it, core has no internal API.
+    # Shared with the gateway and the worker. Without it, core has no internal API.
     internal_secret: SecretStr | None = None
     # Where browsers reach the gateway, such as wss://chat.example.org. Unset: the same address
     # as core, which is right for a single server and behind a reverse proxy.
     realtime_url: str | None = None
     access_recheck_seconds: float = Field(default=30, gt=0, le=45)
 
-    storage_backend: StorageBackend = StorageBackend.LOCAL
-    data_dir: Path = Path("data")
-    s3_bucket: str = "kairo"
-    s3_region: str = "us-east-1"
-    s3_endpoint_url: str | None = None
-    s3_access_key: SecretStr | None = None
-    s3_secret_key: SecretStr | None = None
+    # Leave previews to separate workers (`python -m kairo_core worker`).
+    external_worker: bool = False
     upload_max_size_mb: int = Field(default=50, ge=1)
 
     server_password: SecretStr | None = None
@@ -78,20 +118,10 @@ class Settings(BaseSettings):
     # Folder holding a built web app; when set, core serves the UI itself.
     web_dir: Path | None = None
 
-    log_level: str = "INFO"
-    log_json: bool = False
     metrics_enabled: bool = False
     otel_enabled: bool = False
 
-    @field_validator("jwt_secret", "internal_secret")
-    @classmethod
-    def _require_strong_secret(cls, value: SecretStr | None) -> SecretStr | None:
-        if value is not None and len(value.get_secret_value()) < _MIN_SECRET_LENGTH:
-            raise ValueError(
-                f"must be at least {_MIN_SECRET_LENGTH} characters; "
-                "generate one with `openssl rand -hex 32`"
-            )
-        return value
+    _strong_secrets = field_validator("jwt_secret", "internal_secret")(_require_strong_secret)
 
     @field_validator("database_url")
     @classmethod
@@ -107,6 +137,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_deployment(self) -> Self:
         """Refuse combinations that would lose or split data between copies of core."""
+        if not self.database_url.get_secret_value():
+            path = (self.data_dir / "db" / "kairo.db").as_posix()
+            self.database_url = SecretStr(f"sqlite+aiosqlite:///{path}")
         problems = []
         if self.kairo_mode is DeploymentMode.CLUSTER:
             if self.uses_sqlite:
@@ -116,13 +149,13 @@ class Settings(BaseSettings):
             if self.storage_backend is not StorageBackend.S3:
                 problems.append("STORAGE_BACKEND must be s3 so every copy sees the same files")
         if self.internal_secret and self.redis_url is None:
-            raise ValueError("INTERNAL_SECRET is for the gateway, which also needs REDIS_URL")
+            raise ValueError(
+                "INTERNAL_SECRET is for the gateway and the worker, which need REDIS_URL"
+            )
+        if self.external_worker and self.internal_secret is None:
+            raise ValueError("EXTERNAL_WORKER needs REDIS_URL and INTERNAL_SECRET")
         if problems:
             raise ValueError("KAIRO_MODE=cluster: " + "; ".join(problems))
-        if self.storage_backend is StorageBackend.S3 and not (
-            self.s3_access_key and self.s3_secret_key
-        ):
-            raise ValueError("STORAGE_BACKEND=s3 requires S3_ACCESS_KEY and S3_SECRET_KEY")
         return self
 
     @property

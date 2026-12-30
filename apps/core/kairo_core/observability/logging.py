@@ -52,3 +52,4 @@ def configure_logging(level: str, as_json: bool) -> None:
         logging.getLogger(name).propagate = True
     # Metrics cover this, and a line per request would bury what matters.
     logging.getLogger("uvicorn.access").disabled = True
+    logging.getLogger("httpx").setLevel(logging.WARNING)

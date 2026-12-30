@@ -1,0 +1,33 @@
+# Adds Prometheus and Grafana to the Standard setup:
+#
+#   docker compose -f deploy/standard/compose.yaml -f deploy/monitoring/compose.yaml up -d
+#
+# Grafana is on http://127.0.0.1:3000, only reachable from the server itself.
+# Paths here start from deploy/standard, the folder of the first file.
+
+services:
+  core:
+    environment:
+      METRICS_ENABLED: "true"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?add GRAFANA_PASSWORD to deploy/standard/.env}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ../monitoring/grafana-datasource.yml:/etc/grafana/provisioning/datasources/kairo.yml:ro
+      - dashboards:/var/lib/grafana
+
+volumes:
+  metrics:
+  dashboards:

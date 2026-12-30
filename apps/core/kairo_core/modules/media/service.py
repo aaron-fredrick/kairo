@@ -14,8 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kairo_core.errors import InvalidRequestError, NotFoundError
 from kairo_core.infra.storage import FileStorage
 from kairo_core.modules.auth.models import User
-from kairo_core.modules.media.images import clean_image, render_avatar, render_thumbnails
+from kairo_core.modules.media.images import clean_image, render_avatar
+from kairo_core.modules.media.keys import avatar_key, blob_key, thumbnail_key
 from kairo_core.modules.media.models import Attachment, StagedUpload, Upload
+from kairo_core.modules.media.previews import PreviewSource, store_previews
 from kairo_core.modules.media.urls import IMAGE_SIZES
 
 logger = structlog.get_logger(__name__)
@@ -40,7 +42,7 @@ class MediaService:
 
         # Stored before the row exists, so a row never points to a missing file.
         content_hash = hashlib.sha256(data).hexdigest()
-        await self._storage.put(_blob_key(content_hash), data)
+        await self._storage.put(blob_key(content_hash), data)
         upload = await self._get_or_create_upload(content_hash, mime_type, len(data))
 
         staged = StagedUpload(
@@ -76,14 +78,14 @@ class MediaService:
     async def create_avatar(self, user: User, staged_id: str) -> str:
         """Render the staged image in every avatar size and return the avatar's hash."""
         staged = await self._require_staged(user, staged_id)
-        data = await self._storage.get(_blob_key(staged.upload.hash_id))
+        data = await self._storage.get(blob_key(staged.upload.hash_id))
         try:
             variants = await asyncio.to_thread(render_avatar, data)
         except ValueError as error:
             raise InvalidRequestError("File must be a JPEG, PNG, WebP or GIF image") from error
         avatar_hash = staged.upload.hash_id[:32]
         for size, image in variants.items():
-            await self._storage.put(_avatar_key(avatar_hash, size), image)
+            await self._storage.put(avatar_key(avatar_hash, size), image)
         await self._db.delete(staged)
         await self._db.commit()
         return avatar_hash
@@ -105,32 +107,31 @@ class MediaService:
         return await self._db.get(Attachment, attachment_id)
 
     async def read_file(self, attachment: Attachment) -> bytes:
-        return await self._read(_blob_key(attachment.upload.hash_id))
+        return await self._read(blob_key(attachment.upload.hash_id))
 
     async def read_thumbnail(self, attachment: Attachment, size: str) -> bytes:
         _require_size(size)
         if not attachment.upload.thumbnails_ready:
             raise NotFoundError("Preview is not ready")
-        return await self._read(_thumbnail_key(attachment.upload.hash_id, size))
+        return await self._read(thumbnail_key(attachment.upload.hash_id, size))
 
     async def read_avatar(self, avatar_hash: str, size: str) -> bytes:
         _require_size(size)
-        return await self._read(_avatar_key(avatar_hash, size))
+        return await self._read(avatar_key(avatar_hash, size))
 
-    async def ensure_thumbnails(self, attachment: Attachment) -> None:
+    async def ensure_previews(self, attachment: Attachment) -> None:
         upload = attachment.upload
         if upload.thumbnails_ready:
             return
-        data = await self._storage.get(_blob_key(upload.hash_id))
-        thumbnails = await asyncio.to_thread(
-            render_thumbnails, data, upload.mime_type, attachment.filename
-        )
-        for size, image in thumbnails.items():
-            await self._storage.put(_thumbnail_key(upload.hash_id, size), image)
-        upload.thumbnails_ready = True
+        source = PreviewSource(upload.hash_id, upload.mime_type, attachment.filename)
+        await store_previews(self._storage, source)
+        await self.mark_previews_ready(attachment)
+
+    async def mark_previews_ready(self, attachment: Attachment) -> None:
+        attachment.upload.thumbnails_ready = True
         await self._db.commit()
 
-    async def list_attachments_without_thumbnails(self) -> list[int]:
+    async def list_attachments_without_previews(self) -> list[int]:
         query = select(Attachment.id).join(Upload).where(Upload.thumbnails_ready.is_(False))
         return list(await self._db.scalars(query))
 
@@ -151,9 +152,9 @@ class MediaService:
         hashes = list(deleted)
         await self._db.commit()
         for content_hash in hashes:
-            await self._storage.delete(_blob_key(content_hash))
+            await self._storage.delete(blob_key(content_hash))
             for size in IMAGE_SIZES:
-                await self._storage.delete(_thumbnail_key(content_hash, size))
+                await self._storage.delete(thumbnail_key(content_hash, size))
         if hashes:
             logger.info("unused_files_deleted", count=len(hashes))
 
@@ -200,15 +201,3 @@ def _clean_filename(filename: str) -> str:
 def _require_size(size: str) -> None:
     if size not in IMAGE_SIZES:
         raise InvalidRequestError(f"Size must be one of {', '.join(IMAGE_SIZES)}")
-
-
-def _blob_key(content_hash: str) -> str:
-    return f"blobs/sha256/{content_hash[:2]}/{content_hash[2:4]}/{content_hash}"
-
-
-def _thumbnail_key(content_hash: str, size: str) -> str:
-    return f"thumbnails/sha256/{content_hash[:2]}/{content_hash[2:4]}/{content_hash}_{size}.webp"
-
-
-def _avatar_key(avatar_hash: str, size: str) -> str:
-    return f"pfps/{avatar_hash}_{size}.webp"

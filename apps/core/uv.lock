@@ -397,6 +397,7 @@ dependencies = [
     { name = "bcrypt" },
     { name = "boto3" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pdf2image" },
     { name = "pillow" },
     { name = "prometheus-client" },
@@ -419,7 +420,6 @@ otel = [
 [package.dev-dependencies]
 dev = [
     { name = "fakeredis" },
-    { name = "httpx" },
     { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -436,6 +436,7 @@ requires-dist = [
     { name = "bcrypt", specifier = ">=5,<6" },
     { name = "boto3", specifier = ">=1.43,<2" },
     { name = "fastapi", specifier = ">=0.136,<1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.42,<2" },
     { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'otel'", specifier = ">=0.63b1" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.42,<2" },
@@ -455,7 +456,6 @@ provides-extras = ["otel"]
 [package.metadata.requires-dev]
 dev = [
     { name = "fakeredis", specifier = ">=2.30,<3" },
-    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.400,<2" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-asyncio", specifier = ">=1.4,<2" },

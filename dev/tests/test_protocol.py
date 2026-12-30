@@ -117,15 +117,16 @@ def test_core_and_the_gateway_serve_the_same_room(join, stack):
         assert {on_core.username, on_gateway.username} <= on_core.online()
 
 
-def test_sending_again_only_answers_the_sender(join):
+def test_sending_again_repeats_the_same_message(join):
+    """The server may have stopped after saving a message, before anyone else heard of it."""
     sender, reader = join(), join()
     with sender.connect() as writing, reader.connect() as reading:
         _send(writing, content="once", nonce="again")
         first = _receive_until(writing, "new_message")
-        _receive_until(reading, "new_message")
+        assert _receive_until(reading, "new_message") == first
         _send(writing, content="once", nonce="again")
         assert _receive_until(writing, "new_message") == first
-        assert [body for body in _drain(reading) if body["event"] == "new_message"] == []
+        assert _receive_until(reading, "new_message") == first
 
 
 @pytest.mark.parametrize(

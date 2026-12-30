@@ -36,7 +36,7 @@ jobs:
     uses: ./.github/workflows/integration.yml
 
   repository:
-    name: Repository / Lint workflows and Dockerfiles
+    name: Repository / Lint workflows and setup files
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,6 +48,12 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo hadolint/hadolint:v2.19.0 \
             hadolint --failure-threshold warning --ignore DL3008 \
             apps/core/Dockerfile apps/gateway/Dockerfile
+      - name: Check scripts
+        run: shellcheck deploy/setup.sh deploy/swarm/create-secrets.sh
+      - name: Check the Nginx example
+        run: >-
+          docker run --rm -v "$PWD/deploy/proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+          nginx:1-alpine nginx -t
 
   passed:
     name: CI passed

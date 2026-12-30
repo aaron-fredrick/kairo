@@ -9,13 +9,18 @@ Nothing is saved to disk. Never use it for a real server.
 import asyncio
 import contextlib
 import sys
+import time
 
 import fakeredis
+
+_NOTHING = b"$-1\r\n"
 
 
 class RedisStandIn:
     def __init__(self) -> None:
-        self._data = fakeredis.FakeRedis()
+        self._data = fakeredis.FakeRedis(protocol=2)
+        # Pass answers on as Redis gives them; the client at the other end interprets them.
+        self._data.response_callbacks.clear()
         self._subscribers: dict[bytes, set[asyncio.StreamWriter]] = {}
 
     async def serve(self, port: int) -> None:
@@ -44,6 +49,8 @@ class RedisStandIn:
                     self._change_subscriptions(writer, channels, name, command[1:])
                 elif name == b"PING" and channels:
                     writer.write(_encode([b"pong", b""]))
+                elif name == b"XREADGROUP":
+                    writer.write(await self._read_stream(command))
                 else:
                     writer.write(self._execute(command))
                 await writer.drain()
@@ -70,6 +77,19 @@ class RedisStandIn:
                 listeners.discard(writer)
                 channels.discard(channel)
             writer.write(_encode([name.lower(), channel, len(channels)]))
+
+    async def _read_stream(self, command: list[bytes]) -> bytes:
+        """Wait here for new entries: inside fakeredis, waiting would hold up everyone."""
+        wait_seconds = 0.0
+        options = [part.upper() for part in command]
+        if b"BLOCK" in options:
+            place = options.index(b"BLOCK")
+            wait_seconds = int(command[place + 1]) / 1000
+            command = command[:place] + command[place + 2 :]
+        deadline = time.monotonic() + wait_seconds
+        while (answer := self._execute(command)) == _NOTHING and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+        return answer
 
     def _execute(self, command: list[bytes]) -> bytes:
         name = command[0].upper()
