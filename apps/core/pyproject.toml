@@ -75,5 +75,7 @@ include = ["kairo_core"]
 typeCheckingMode = "standard"
 
 [tool.coverage.run]
+# SQLAlchemy runs database calls in greenlets; without this, code after them is not counted.
+concurrency = ["greenlet", "thread"]
 source = ["kairo_core"]
 branch = true
