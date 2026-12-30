@@ -86,7 +86,8 @@ class Settings(StorageSettings):
     jwt_secret: SecretStr
     admin_password: SecretStr
 
-    database_url: SecretStr = SecretStr("sqlite+aiosqlite:///./data/db/kairo.db")
+    # Unset: a SQLite file in DATA_DIR.
+    database_url: SecretStr = SecretStr("")
     auto_migrate: bool | None = None
     redis_url: SecretStr | None = None
 
@@ -136,6 +137,9 @@ class Settings(StorageSettings):
     @model_validator(mode="after")
     def _check_deployment(self) -> Self:
         """Refuse combinations that would lose or split data between copies of core."""
+        if not self.database_url.get_secret_value():
+            path = (self.data_dir / "db" / "kairo.db").as_posix()
+            self.database_url = SecretStr(f"sqlite+aiosqlite:///{path}")
         problems = []
         if self.kairo_mode is DeploymentMode.CLUSTER:
             if self.uses_sqlite:

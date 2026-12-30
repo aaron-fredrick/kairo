@@ -185,3 +185,25 @@ async def test_several_copies_can_start_on_an_empty_database(make_settings):
     finally:
         await first.close()
         await second.close()
+
+
+def test_the_database_address_can_be_a_secret_file(tmp_path, monkeypatch):
+    monkeypatch.setitem(Settings.model_config, "secrets_dir", tmp_path)
+    monkeypatch.setenv("JWT_SECRET", "a-secret-that-is-long-enough-to-use")
+    monkeypatch.setenv("ADMIN_PASSWORD", "password")
+    monkeypatch.setenv("DATA_DIR", "/data")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    def database_url() -> str:
+        return Settings(_env_file=None).database_url.get_secret_value()
+
+    assert database_url() == "sqlite+aiosqlite:////data/db/kairo.db"
+    (tmp_path / "database_url").write_text("postgresql://user:password@host/kairo\n")
+    assert database_url() == "postgresql+asyncpg://user:password@host/kairo"
+
+
+def test_the_image_leaves_settings_that_may_be_secret_files_alone():
+    """A variable set in the image would win over the file."""
+    dockerfile = (Path(__file__).parents[1] / "Dockerfile").read_text(encoding="utf-8")
+    for name in ("DATABASE_URL", "JWT_SECRET", "ADMIN_PASSWORD", "REDIS_URL", "S3_SECRET_KEY"):
+        assert name not in dockerfile

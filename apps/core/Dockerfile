@@ -30,8 +30,7 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HOST=0.0.0.0 \
     WEB_DIR=/app/web \
-    DATA_DIR=/data \
-    DATABASE_URL=sqlite:////data/db/kairo.db
+    DATA_DIR=/data
 USER kairo
 VOLUME /data
 EXPOSE 8000
