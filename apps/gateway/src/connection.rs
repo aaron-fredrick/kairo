@@ -42,6 +42,8 @@ const PING_INTERVAL: Duration = Duration::from_secs(20);
 /// A connection that stays silent this long, even to pings, is gone.
 const SILENCE_LIMIT: Duration = Duration::from_secs(50);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Shorter than what the whole gateway waits for when it stops.
+const GOODBYE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Answers waiting to be written. Reading pauses when it is full.
 const MAX_ANSWERS: usize = 16;
 const TYPING_INTERVAL: Duration = Duration::from_secs(2);
@@ -136,10 +138,10 @@ impl LiveConnection {
         session.renew_presence().await;
         session.announce(true).await;
 
-        let (mut sink, stream) = socket.split();
+        let (mut sink, mut stream) = socket.split();
         let (commands, inbox) = mpsc::channel(MAX_ANSWERS);
         let end = tokio::select! {
-            end = session.receive(stream, commands.clone()) => end,
+            end = session.receive(&mut stream, commands.clone()) => end,
             end = session.write(&mut sink, users, rooms, inbox) => end,
             end = session.keep_checking_access(commands) => end,
             () = session.gateway.stopping.cancelled() => End::Restart,
@@ -152,7 +154,13 @@ impl LiveConnection {
                 reason: Utf8Bytes::default(),
             };
             // The other side may be gone already, and then needs no goodbye.
-            let _ = timeout(WRITE_TIMEOUT, sink.send(Message::Close(Some(frame)))).await;
+            let _ = timeout(GOODBYE_TIMEOUT, async {
+                sink.send(Message::Close(Some(frame))).await?;
+                // Hanging up before the client answers would discard the goodbye on its way.
+                while let Some(Ok(_)) = stream.next().await {}
+                Ok::<_, axum::Error>(())
+            })
+            .await;
         }
         session.leave().await;
     }
@@ -163,7 +171,7 @@ impl Session {
 
     async fn receive(
         &self,
-        mut stream: SplitStream<WebSocket>,
+        stream: &mut SplitStream<WebSocket>,
         commands: mpsc::Sender<Command>,
     ) -> End {
         let mut last_typing: Option<Instant> = None;
