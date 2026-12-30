@@ -126,7 +126,10 @@ jobs:
       - name: Show the logs
         if: failure()
         run: |
-          docker service ls 2> /dev/null || true
+          if [ "$(docker info --format '{{.Swarm.LocalNodeState}}')" = active ]; then
+            docker service ls
+            docker stack ps kairo --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}'
+          fi
           for container in $(docker ps -aq); do
             docker inspect --format '== {{.Name}} {{.State.Status}}' "$container"
             docker logs --tail 40 "$container" 2>&1
