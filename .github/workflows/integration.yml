@@ -1,0 +1,85 @@
+# The services running together, with a real PostgreSQL and Redis.
+name: Integration
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Event protocol
+            tests: dev/tests/test_protocol.py
+          - name: Failover
+            tests: dev/tests/test_failover.py
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/gateway
+      - run: uv sync --project apps/core --locked
+      - run: cargo build --locked
+        working-directory: apps/gateway
+      - name: Run tests
+        run: uv run --project apps/core pytest "$TESTS"
+        env:
+          TESTS: ${{ matrix.tests }}
+          KAIRO_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          KAIRO_TEST_REDIS_URL: redis://localhost:6379/0
+      - name: Run the test that restarts Redis
+        if: matrix.name == 'Failover'
+        run: uv run --project apps/core pytest dev/tests/test_failover.py -k redis_restarts
+
+  images:
+    name: Images together
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -f apps/core/Dockerfile -t kairo-core .
+      - run: docker build -t kairo-gateway apps/gateway
+      - name: Start core, Redis and the gateway, and wait until they are ready
+        run: |
+          docker network create kairo
+          secret="$(openssl rand -hex 32)"
+          docker run -d --name redis --network kairo redis:7-alpine
+          docker run -d --name core --network kairo \
+            -e JWT_SECRET="$(openssl rand -hex 32)" -e ADMIN_PASSWORD="$(openssl rand -hex 12)" \
+            -e REDIS_URL=redis://redis:6379/0 -e INTERNAL_SECRET="$secret" kairo-core
+          docker run -d --name gateway --network kairo --restart on-failure -p 8100:8100 \
+            -e CORE_URL=http://core:8000 -e REDIS_URL=redis://redis:6379/0 \
+            -e INTERNAL_SECRET="$secret" kairo-gateway
+          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
+            http://localhost:8100/health/ready; then
+            docker logs core
+            docker logs gateway
+            exit 1
+          fi

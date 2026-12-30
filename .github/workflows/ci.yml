@@ -1,244 +1,60 @@
+# Everything a change must pass before it can be merged. Each service has a file of its own;
+# "CI passed" sums them up and is the check that main and dev require.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main, dev]
-    tags: ["v*"]
-  schedule:
-    - cron: "0 2 * * *"
+    branches: [dev]
+  workflow_call: # from release.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   core:
-    name: Core (${{ matrix.database }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - database: SQLite
-            postgres_url: ""
-          - database: PostgreSQL
-            postgres_url: postgresql://postgres:postgres@localhost:5432/postgres
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    defaults:
-      run:
-        working-directory: apps/core
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-          cache-dependency-glob: apps/core/uv.lock
-      - run: uv sync --locked
-      - run: uv run ruff check --output-format=github .
-      - run: uv run ruff format --check .
-      - name: Test
-        run: |
-          if [ -n "$POSTGRES_URL" ]; then export KAIRO_TEST_POSTGRES_URL="$POSTGRES_URL"; fi
-          uv run pytest --cov --cov-report=xml --junitxml=junit.xml
-        env:
-          POSTGRES_URL: ${{ matrix.postgres_url }}
-          KAIRO_TEST_REDIS_URL: redis://localhost:6379/0
-      - uses: codecov/codecov-action@v5
-        if: ${{ !cancelled() }}
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: apps/core/coverage.xml
-          flags: core
-          disable_search: true
+    name: Core
+    uses: ./.github/workflows/service-core.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   gateway:
     name: Gateway
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/gateway
-    steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/gateway
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-
-  services:
-    name: Services together
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      KAIRO_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/gateway
-      - run: uv sync --project apps/core --locked
-      - run: uv run --project apps/core ruff check dev
-      - run: uv run --project apps/core ruff format --check dev
-      - run: cargo build --locked
-        working-directory: apps/gateway
-      - name: Test with a real Redis
-        run: uv run --project apps/core pytest dev/tests
-        env:
-          KAIRO_TEST_REDIS_URL: redis://localhost:6379/0
-      - name: Test losing Redis
-        run: uv run --project apps/core pytest dev/tests -k redis_restarts
+    uses: ./.github/workflows/service-gateway.yml
 
   web:
     name: Web
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+    uses: ./.github/workflows/service-web.yml
 
-  image:
-    name: Container images
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -f apps/core/Dockerfile -t kairo-core .
-      - run: docker build -t kairo-gateway apps/gateway
-      - name: Start it and wait until it is ready
-        run: |
-          docker run -d --name kairo -p 8000:8000 \
-            -e JWT_SECRET="$(openssl rand -hex 32)" -e ADMIN_PASSWORD="$(openssl rand -hex 12)" \
-            kairo-core
-          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
-            http://localhost:8000/health/ready; then
-            docker logs kairo
-            exit 1
-          fi
-          curl --fail --silent --output /dev/null http://localhost:8000/
-      - name: Start the gateway with it
-        run: |
-          docker network create kairo
-          secret="$(openssl rand -hex 32)"
-          docker run -d --name redis --network kairo redis:7-alpine
-          docker run -d --name core --network kairo \
-            -e JWT_SECRET="$(openssl rand -hex 32)" -e ADMIN_PASSWORD="$(openssl rand -hex 12)" \
-            -e REDIS_URL=redis://redis:6379/0 -e INTERNAL_SECRET="$secret" kairo-core
-          docker run -d --name gateway --network kairo --restart on-failure -p 8100:8100 \
-            -e CORE_URL=http://core:8000 -e REDIS_URL=redis://redis:6379/0 \
-            -e INTERNAL_SECRET="$secret" kairo-gateway
-          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
-            http://localhost:8100/health/ready; then
-            docker logs core
-            docker logs gateway
-            exit 1
-          fi
+  integration:
+    name: Integration
+    uses: ./.github/workflows/integration.yml
 
-  audit:
-    name: Known vulnerabilities
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  repository:
+    name: Repository / Lint workflows and Dockerfiles
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Python packages
-        working-directory: apps/core
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Check Dockerfiles
         run: |
-          uv export --locked --all-extras --no-emit-project --output-file requirements.txt --quiet
-          uvx pip-audit --requirement requirements.txt --disable-pip
-      - name: npm packages
-        if: ${{ !cancelled() }}
-        working-directory: apps/web
-        run: npm audit
-      - name: Rust packages
-        if: ${{ !cancelled() }}
-        working-directory: apps/gateway
-        run: |
-          cargo install cargo-audit --locked
-          cargo audit
+          docker run --rm -v "$PWD:/repo:ro" -w /repo hadolint/hadolint:v2.19.0 \
+            hadolint --failure-threshold warning --ignore DL3008 \
+            apps/core/Dockerfile apps/gateway/Dockerfile
 
-  publish:
-    name: Publish ${{ matrix.name }}
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
-    needs: [core, gateway, services, web, image]
+  passed:
+    name: CI passed
+    if: always()
+    needs: [core, gateway, web, integration, repository]
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - name: kairo-core
-            context: .
-            file: apps/core/Dockerfile
-          - name: kairo-gateway
-            context: apps/gateway
-            file: apps/gateway/Dockerfile
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          push: true
-          # A tag publishes its version, main publishes "latest".
-          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+      - name: Require every job to have succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
