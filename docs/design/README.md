@@ -39,5 +39,7 @@ be easy to scan, quiet when nothing happens, and feel like the group's own place
 | On a phone, channels and members slide over the messages | The conversation needs the full width |
 | Message buttons appear on hover, focus or tap | Beside every message they were clutter, most of all on a phone |
 | Settings are a dialog, not a page | The conversation stays where it was |
+| The dashboard is a dialog with the same tabs | Administrators look at it for a moment, then go on chatting |
+| Activity is written in sentences, on the time rail | "admin banned mia: spam" needs no explanation, and times line up as in a channel |
 | Native dialogs, popovers and checkboxes | The browser already handles focus, `Esc` and screen readers |
 | No component library or web font | Nothing extra to download over a home connection |

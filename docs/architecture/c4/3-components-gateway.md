@@ -39,6 +39,8 @@ flowchart TB
 
 - A connection that falls more than 256 events behind is closed. Skipping some would leave a gap
   nobody notices; after reconnecting, the client fetches what it missed.
+- Every message and every request to core belongs to a trace, which core continues
+  (telemetry.rs, left out above because every part uses it).
 - When Redis is lost, every connection is closed for the same reason.
 - When core is away, connections stay open. Messages are answered with `retry: true`, and clients
   send them again.

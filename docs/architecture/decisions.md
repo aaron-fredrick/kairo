@@ -10,6 +10,11 @@
 | Small servers do not run the gateway | Core keeps its own realtime module, so one process and no Redis are enough. The same tests check both, so they cannot drift apart. | Requiring Redis and a second process everywhere |
 | The sender picks a nonce, and core saves each nonce once | A client can send again whenever it is unsure, which is what makes a crash in the middle of sending harmless | Hoping that the first attempt arrived |
 | The gateway asks core over HTTP | The rules stay in one place, and the gateway needs no access to the database or the signing secret | Checking tokens and rooms in the gateway |
+| Files in a folder or in S3, and the services check that it is the same one | A NAS is what many people have at home. One that is not mounted looks like an empty folder, and files would silently go to the wrong disk. | Requiring S3 as soon as there are several copies |
+| OpenTelemetry's formats and variables everywhere, sent directly to any receiver | One trace ID follows an action through every service, and people can use the tools they have | A format of our own, or `/metrics` pages that must be hidden from the internet |
+| Our own code for the spans of requests in core | FastAPI's built-in telemetry records whole addresses, with search texts and invite codes in them | Turning it on and removing those later |
+| The activity log is a table that core writes together with the action | It cannot miss anything, and administrators read it in the app without access to the server | Finding it in the log files |
+| The activity log has no messages, addresses or unknown sign-in names, and is deleted after 90 days | Administrators need to know what happened to the server, not what friends say to each other. A mistyped name can be a password. | Recording everything |
 | SeaweedFS as storage in the Swarm setup | The MinIO image could not be downloaded anonymously when we checked. Compose setups use a local folder. | MinIO |
 | LiveKit for voice | Relaying audio through home routers and firewalls is hard, and already solved there | Writing our own media server |
 | SQLite or PostgreSQL, one migration history | One computer should need no database setup, and moving up should not mean another schema | PostgreSQL only |

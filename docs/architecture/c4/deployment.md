@@ -6,8 +6,8 @@ follows in [phase 4](../../plan/README.md#phase-4-hosting).
 | Setup | For | Copies of core | Gateway, worker and Redis | Database | Files |
 | --- | --- | --- | --- | --- | --- |
 | **Solo** | One computer, a group of friends | 1 | None | SQLite | Local folder |
-| **Standard** | One server with Docker Compose | 1 | Yes | PostgreSQL | Local folder |
-| **Cluster** | Several servers: Swarm or Kubernetes | 2 or more | Yes | PostgreSQL | S3 |
+| **Standard** | One server with Docker Compose | 1 | Yes | PostgreSQL | Folder or NAS |
+| **Cluster** | Several servers: Swarm or Kubernetes | 2 or more | Yes | PostgreSQL | S3 or NAS |
 | **Bring your own** | You already run a database, Redis or storage | Any | Yours | Yours | Yours |
 
 ## Solo
@@ -53,7 +53,7 @@ flowchart TB
     subgraph data["Data services: in the cluster or your own"]
         db[("<b>PostgreSQL</b>")]
         redis[("<b>Redis</b>")]
-        files[("<b>S3-compatible storage</b>")]
+        files[("<b>S3-compatible storage or NAS</b>")]
     end
 
     friends --> proxy

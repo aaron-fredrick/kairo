@@ -11,13 +11,13 @@ flowchart TB
     kairo["<b>Kairo</b><br/>[Software system]<br/>Text and voice chat for a group of friends,<br/>over a home network or the internet"]
 
     push["<b>Push services</b><br/>[External system]<br/>Wake up phones - phase 4, optional"]
-    monitoring["<b>Monitoring</b><br/>[External system]<br/>Prometheus or OpenTelemetry, optional"]
+    monitoring["<b>Monitoring</b><br/>[External system]<br/>Anything that receives OpenTelemetry,<br/>optional"]
 
     member -->|"Uses<br/>[HTTPS, WebSocket, WebRTC]"| kairo
     staff -->|"Manages<br/>[HTTPS]"| kairo
     host -->|"Installs, configures, updates"| kairo
     kairo -.->|"Sends notifications<br/>[HTTPS]"| push
-    kairo -->|"Offers metrics, sends traces<br/>[HTTP]"| monitoring
+    kairo -->|"Sends traces and metrics<br/>[OTLP over HTTP]"| monitoring
 
     classDef person fill:#1e3a5f,stroke:#3b82f6,color:#dbeafe
     classDef system fill:#14532d,stroke:#22c55e,color:#dcfce7

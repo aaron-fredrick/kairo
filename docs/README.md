@@ -5,6 +5,7 @@
 | [Plan](plan/README.md) | What we are building, in which order, and what is done |
 | [Architecture](architecture/README.md) | The applications, what each is responsible for, and the rules between them |
 | [Event protocol](architecture/protocol.md) | What clients and servers say to each other live, and how no message gets lost |
+| [Telemetry](architecture/telemetry.md) | Logs, traces and metrics: one format for all services |
 | [Interface design](design/README.md) | How the web app looks and behaves, and why |
 | [Decisions](architecture/decisions.md) | Why it is built this way, and what is still open |
 
