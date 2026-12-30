@@ -123,13 +123,12 @@ jobs:
           echo "$answer"
           exit 1
 
+      - name: Show how the Swarm services started
+        if: always() && matrix.name == 'Swarm'
+        run: docker stack ps kairo --no-trunc --format '{{.Name}} | {{.CurrentState}} | {{.Error}}'
       - name: Show the logs
         if: failure()
         run: |
-          if [ "$(docker info --format '{{.Swarm.LocalNodeState}}')" = active ]; then
-            docker service ls
-            docker stack ps kairo --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}'
-          fi
           for container in $(docker ps -aq); do
             docker inspect --format '== {{.Name}} {{.State.Status}}' "$container"
             docker logs --tail 40 "$container" 2>&1
