@@ -7,6 +7,7 @@ mod connection;
 mod core_client;
 mod events;
 mod presence;
+mod telemetry;
 
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     extract::{Query, State, WebSocketUpgrade},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -23,8 +24,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::{net::TcpListener, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-use tracing::{info, warn};
-use tracing_subscriber::EnvFilter;
+use tracing::{Instrument, info, info_span, warn};
 
 use crate::{
     config::Config,
@@ -32,6 +32,7 @@ use crate::{
     core_client::{CoreClient, CoreError},
     events::EventHub,
     presence::Presence,
+    telemetry::Telemetry,
 };
 
 /// Messages are at most 4000 characters; files go to core over HTTP.
@@ -54,7 +55,7 @@ struct Gateway {
 #[tokio::main]
 async fn main() -> Result<()> {
     let config = Config::load()?;
-    start_logging(&config)?;
+    let telemetry = Telemetry::start(&config)?;
 
     let redis_client = redis::Client::open(config.redis_url.as_str())
         .map_err(|_| anyhow::anyhow!("REDIS_URL has an invalid value"))?;
@@ -91,19 +92,7 @@ async fn main() -> Result<()> {
         );
     }
     info!("gateway stopped");
-    Ok(())
-}
-
-fn start_logging(config: &Config) -> Result<()> {
-    let filter = EnvFilter::try_new(&config.log_level).context("LOG_LEVEL has an invalid value")?;
-    let logs = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr);
-    if config.log_json {
-        logs.json().init();
-    } else {
-        logs.init();
-    }
+    tokio::task::spawn_blocking(move || telemetry.stop()).await?;
     Ok(())
 }
 
@@ -156,9 +145,17 @@ struct ConnectQuery {
 async fn connect(
     State(gateway): State<Gateway>,
     Query(query): Query<ConnectQuery>,
+    headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let member = match gateway.core.authorize(&query.token).await {
+    // Ends when the client is let in: a connection stays open for hours.
+    let span = info_span!("GET /ws", otel.kind = "server");
+    telemetry::continue_trace(&span, &headers);
+    accept(gateway, query.token, upgrade).instrument(span).await
+}
+
+async fn accept(gateway: Gateway, token: String, upgrade: WebSocketUpgrade) -> Response {
+    let member = match gateway.core.authorize(&token).await {
         Ok(member) => member,
         Err(CoreError::SessionEnded | CoreError::Refused(_)) => {
             return StatusCode::FORBIDDEN.into_response();
