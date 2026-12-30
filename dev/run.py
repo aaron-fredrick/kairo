@@ -1,4 +1,4 @@
-"""Run core and the gateway together on this computer, for development.
+"""Run core, the gateway and a worker together on this computer, for development.
 
     uv run --project apps/core python dev/run.py
 
@@ -30,6 +30,7 @@ def main() -> None:
 
     stack = Stack(
         folder,
+        workers=1,
         database_url=os.environ.get("KAIRO_DEV_DATABASE_URL"),
         redis_url=os.environ.get("KAIRO_DEV_REDIS_URL"),
         core_port=CORE_PORT,

@@ -37,7 +37,8 @@ class Service:
 
     name: str
     command: list[str]
-    port: int
+    # None for a program without an address, which then says in its log that it has started.
+    port: int | None
     log_path: Path
     environment: dict[str, str] = field(default_factory=dict)
     health_path: str | None = None
@@ -72,6 +73,8 @@ class Service:
 
     def _is_ready(self) -> bool:
         try:
+            if self.port is None:
+                return "worker_started" in self.read_log()
             if self.health_path:
                 return httpx.get(self.url + self.health_path, timeout=5).status_code == 200
             socket.create_connection(("127.0.0.1", self.port), timeout=1).close()
@@ -98,7 +101,7 @@ class Service:
 
 
 class Stack:
-    """Redis, one or more copies of core and the gateway, and a balancer before each."""
+    """Redis, copies of core, the gateway and the worker, and balancers before the first two."""
 
     def __init__(
         self,
@@ -106,6 +109,7 @@ class Stack:
         *,
         cores: int = 1,
         gateways: int = 1,
+        workers: int = 0,
         database_url: str | None = None,
         redis_url: str | None = None,
         core_port: int | None = None,
@@ -140,6 +144,7 @@ class Stack:
             # Everyone in a test comes from the same address.
             "JOINS_PER_HOUR": "0",
             "AUTO_MIGRATE": "false",
+            "EXTERNAL_WORKER": str(workers > 0),
             "PYTHONPATH": str(CORE),
             **(settings or {}),
         }
@@ -166,11 +171,29 @@ class Stack:
             "gateway", self.gateways, gateway_entry
         )
 
+        worker_environment = {
+            **environment,
+            "DATA_DIR": self._core_environment["DATA_DIR"],
+            "PYTHONPATH": str(CORE),
+        }
+        self.workers = [
+            Service(
+                f"worker-{number}",
+                [sys.executable, "-m", "kairo_core", "worker"],
+                None,
+                folder / f"worker-{number}.log",
+                worker_environment,
+            )
+            for number in range(1, workers + 1)
+        ]
+
     @property
     def services(self) -> list[Service]:
         """Every service, in the order to start them."""
         optional = [self.redis, *self.cores, self._core_balancer, *self.gateways]
-        return [service for service in [*optional, self._gateway_balancer] if service]
+        return [
+            service for service in [*optional, self._gateway_balancer, *self.workers] if service
+        ]
 
     def __enter__(self) -> "Stack":
         try:
