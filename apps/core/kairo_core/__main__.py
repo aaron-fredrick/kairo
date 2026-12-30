@@ -30,7 +30,7 @@ def main() -> int:
     if command == "init":
         return _write_env_file()
     try:
-        settings = Settings()
+        settings = Settings()  # pyright: ignore[reportCallIssue] - read from the environment
     except ValidationError as error:
         _explain(error)
         return 1

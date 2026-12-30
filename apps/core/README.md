@@ -37,6 +37,7 @@ an address of its own. [dev/run.py](../../dev/README.md) does all of this on you
 ```shell
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+uv run pyright
 ```
 
 The tests use SQLite. To run them on PostgreSQL, set `KAIRO_TEST_POSTGRES_URL` to a server where

@@ -228,17 +228,22 @@ class GuildService:
                 id=_SETTINGS_ID, name="Kairo", join_policy=JoinPolicy.OPEN, allow_guests=True
             )
         )
+        try:
+            # When several copies start at once, the others wait here until the first is done.
+            await self._db.flush()
+        except IntegrityError:
+            await self._db.rollback()
+            return
         if await self._db.scalar(select(func.count()).select_from(Room)) == 0:
-            moderators = await self._db.scalar(select(Role).where(Role.name == "Moderator"))
+            moderators = (
+                await self._db.scalars(select(Role).where(Role.name == "Moderator"))
+            ).one()
             self._db.add(Room(name="public", description="For everyone", position=0))
             staff = Room(name="moderators", description="For the team", position=1, is_private=True)
             self._db.add(staff)
             await self._db.flush()
             self._db.add(RoomRole(room_id=staff.id, role_id=moderators.id))
-        try:
-            await self._db.commit()
-        except IntegrityError:
-            await self._db.rollback()  # another copy of core was faster
+        await self._db.commit()
 
     async def _require(self, user: User, permission: Permission) -> Member:
         member = await self.get_member(user)

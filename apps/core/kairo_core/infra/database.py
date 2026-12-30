@@ -102,7 +102,8 @@ def _begin_before_savepoint(connection: Connection, _name: str | None) -> None:
     The driver starts one only before a write. A savepoint on its own would be
     saved for good when released, and could not be rolled back any more.
     """
-    if not connection.connection.driver_connection.in_transaction:
+    driver = connection.connection.driver_connection
+    if driver is not None and not driver.in_transaction:
         connection.exec_driver_sql("BEGIN IMMEDIATE")
 
 

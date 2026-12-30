@@ -60,4 +60,4 @@ class RedisPresence:
 
     async def list_users(self) -> set[int]:
         members = await self._redis.zrangebyscore(_KEY, time.time(), "+inf")
-        return {int(member.partition(":")[0]) for member in members}
+        return {int(str(member).partition(":")[0]) for member in members}

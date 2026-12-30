@@ -32,7 +32,8 @@ _CLEANUP_INTERVAL_SECONDS = 3600
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings()
+    # The checker cannot know that missing values are read from the environment.
+    settings = settings or Settings()  # pyright: ignore[reportCallIssue]
     configure_logging(settings.log_level, settings.log_json)
 
     @asynccontextmanager
@@ -127,6 +128,8 @@ def _serve_web_app(app: FastAPI, web_dir: Path) -> None:
     app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
 
 
-async def _handle_kairo_error(_request: Request, error: KairoError) -> JSONResponse:
+async def _handle_kairo_error(_request: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, KairoError):
+        raise error
     headers = {"WWW-Authenticate": "Bearer"} if error.status_code == 401 else None
     return JSONResponse({"detail": str(error)}, status_code=error.status_code, headers=headers)

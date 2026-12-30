@@ -226,7 +226,7 @@ class AuthService:
             .join(User, User.id == Session.user_id)
             .where(User.is_anonymous.is_(True), Session.updated_at > active_since)
         )
-        if active >= limit:
+        if active is not None and active >= limit:
             raise UnavailableError("Server is full, please try again later")
 
     async def _try_add(self, user: User) -> bool:

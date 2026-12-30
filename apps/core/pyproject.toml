@@ -36,6 +36,7 @@ otel = [
 dev = [
     "fakeredis>=2.30,<3",
     "httpx>=0.28,<1",
+    "pyright[nodejs]>=1.1.400,<2",
     "pytest>=9,<10",
     "pytest-asyncio>=1.4,<2",
     "pytest-cov>=7,<8",
@@ -68,6 +69,10 @@ ignore = ["B008"] # FastAPI declares dependencies as argument defaults
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
+
+[tool.pyright]
+include = ["kairo_core"]
+typeCheckingMode = "standard"
 
 [tool.coverage.run]
 source = ["kairo_core"]

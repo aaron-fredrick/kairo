@@ -30,7 +30,7 @@ async def get_server_info(
     server = await guild.get_settings()
     return ServerInfoResponse(
         name=server.name,
-        join_policy=server.join_policy,
+        join_policy=JoinPolicy(server.join_policy),
         allow_guests=server.allow_guests,
         needs_password=settings.server_password is not None,
         is_invite_valid=await members.is_valid_invite(invite) if invite else None,

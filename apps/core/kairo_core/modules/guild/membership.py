@@ -84,13 +84,14 @@ class MembershipService:
 
     async def _use_invite(self, code: str) -> None:
         # One conditional update, so the last use cannot be taken twice.
-        used = await self._db.execute(
+        used = await self._db.scalar(
             update(Invite)
             .where(Invite.code == code, *_still_valid())
             .values(uses=Invite.uses + 1)
+            .returning(Invite.code)
             .execution_options(synchronize_session=False)
         )
-        if used.rowcount == 0:
+        if used is None:
             raise ForbiddenError("This invite is invalid or has expired")
 
     # -- Invites ---------------------------------------------------------------------------------

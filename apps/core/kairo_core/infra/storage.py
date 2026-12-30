@@ -9,6 +9,7 @@ from typing import Protocol
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from pydantic import SecretStr
 
 from kairo_core.config import Settings, StorageBackend
 
@@ -111,6 +112,10 @@ def _error_code(error: ClientError) -> str:
     return error.response.get("Error", {}).get("Code", "")
 
 
+def _reveal(secret: SecretStr | None) -> str | None:
+    return secret.get_secret_value() if secret else None
+
+
 async def open_storage(settings: Settings) -> FileStorage:
     if settings.storage_backend is StorageBackend.LOCAL:
         storage = LocalFileStorage(settings.data_dir)
@@ -121,8 +126,8 @@ async def open_storage(settings: Settings) -> FileStorage:
         "s3",
         region_name=settings.s3_region,
         endpoint_url=settings.s3_endpoint_url,
-        aws_access_key_id=settings.s3_access_key.get_secret_value(),
-        aws_secret_access_key=settings.s3_secret_key.get_secret_value(),
+        aws_access_key_id=_reveal(settings.s3_access_key),
+        aws_secret_access_key=_reveal(settings.s3_secret_key),
         # Self-hosted services rarely support bucket names as subdomains.
         config=Config(
             signature_version="s3v4",

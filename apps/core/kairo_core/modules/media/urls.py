@@ -1,8 +1,16 @@
 """Links to media, as they appear in API responses and events."""
 
+from typing import overload
+
 IMAGE_SIZES = {"128": 128, "512": 512, "1024": 1024}
 
 
+@overload
+def avatar_urls(avatar_hash: str) -> dict[str, str]: ...
+@overload
+def avatar_urls(avatar_hash: None) -> None: ...
+@overload
+def avatar_urls(avatar_hash: str | None) -> dict[str, str] | None: ...
 def avatar_urls(avatar_hash: str | None) -> dict[str, str] | None:
     if avatar_hash is None:
         return None

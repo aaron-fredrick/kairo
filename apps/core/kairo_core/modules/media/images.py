@@ -31,6 +31,8 @@ def clean_image(data: bytes) -> tuple[bytes, str] | None:
         with _open_image(data) as image:
             # Pillow reports JPEGs that embed extra pictures as MPO.
             image_format = "JPEG" if image.format == "MPO" else image.format
+            if image_format is None:
+                return None
             # GIF cannot carry EXIF, and re-encoding would damage animations.
             if image_format == "GIF":
                 return data, _MIME_TYPES["GIF"]

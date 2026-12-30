@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import os
 import sqlite3
 from pathlib import Path
 
@@ -6,12 +8,15 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from pydantic import ValidationError
+from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
 from kairo_core.__main__ import main
 from kairo_core.config import Settings
+from kairo_core.container import Container
 from kairo_core.infra.database import Base
 from kairo_core.infra.storage import LocalFileStorage
+from kairo_core.modules.guild.models import Room
 from kairo_core.observability.logging import configure_logging
 from tests.conftest import join
 
@@ -159,3 +164,24 @@ def test_logs_do_not_contain_tokens(capsys, as_json):
     logged = capsys.readouterr().err
     assert "/ws?token=[hidden]" in logged
     assert "se.cr.et" not in logged
+
+
+@pytest.mark.skipif(
+    "KAIRO_TEST_POSTGRES_URL" not in os.environ, reason="only PostgreSQL can have several copies"
+)
+async def test_several_copies_can_start_on_an_empty_database(make_settings):
+    settings = make_settings()
+    first, second = await Container.open(settings), await Container.open(settings)
+
+    async def prepare(container: Container) -> None:
+        async with container.open_services() as services:
+            await services.guild.prepare_new_server()
+
+    try:
+        await asyncio.gather(*(prepare(copy) for copy in (first, second) * 3))
+        async with first.database.sessions() as db:
+            names = await db.scalars(select(Room.name).order_by(Room.name))
+        assert list(names) == ["moderators", "public"]
+    finally:
+        await first.close()
+        await second.close()

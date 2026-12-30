@@ -15,8 +15,10 @@ from kairo_core.modules.message.schemas import parse_outgoing
 def _require_gateway(
     settings: SettingsDep, x_internal_secret: Annotated[str, Header()] = ""
 ) -> None:
-    expected = settings.internal_secret.get_secret_value()
-    if not secrets.compare_digest(x_internal_secret.encode(), expected.encode()):
+    expected = settings.internal_secret
+    if expected is None or not secrets.compare_digest(
+        x_internal_secret.encode(), expected.get_secret_value().encode()
+    ):
         raise ForbiddenError("Access denied")
 
 

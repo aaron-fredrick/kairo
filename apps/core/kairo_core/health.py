@@ -22,7 +22,10 @@ async def is_alive() -> dict[str, str]:
 @router.get("/ready")
 async def is_ready(container: ContainerDep, response: Response) -> dict[str, object]:
     """Whether core can serve requests; load balancers should use this one."""
-    checks = {"database": container.database.ping(), "storage": container.storage.ping()}
+    checks: dict[str, Awaitable[object]] = {
+        "database": container.database.ping(),
+        "storage": container.storage.ping(),
+    }
     if container.redis:
         checks["redis"] = container.redis.ping()
     results = await asyncio.gather(*(_check(name, check) for name, check in checks.items()))

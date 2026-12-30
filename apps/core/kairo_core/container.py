@@ -111,6 +111,8 @@ class Container:
                 return
             await services.media.ensure_thumbnails(attachment)
             room_id = await services.messages.get_room_id(attachment.message_id)
+        if room_id is None:
+            return  # the message was deleted meanwhile
         await self.events.publish(
             room_channel(room_id),
             {
