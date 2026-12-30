@@ -19,12 +19,13 @@
       ...chat.roles
         .filter((role) => !role.is_default)
         .map((role) => ({
+          key: role.id,
           name: role.name,
           color: role.color,
           people: online.filter((person) => roleOf(person)?.id === role.id),
         })),
-      { name: 'Online', people: online.filter((person) => !roleOf(person)) },
-      { name: 'Offline', people: found.filter((person) => !person.is_online) },
+      { key: 'online', name: 'Online', color: null, people: online.filter((person) => !roleOf(person)) },
+      { key: 'offline', name: 'Offline', color: null, people: found.filter((person) => !person.is_online) },
     ].filter(({ people }) => people.length);
   });
 </script>
@@ -46,7 +47,7 @@
     />
   {/if}
   <div class="list">
-    {#each groups as group (group.name)}
+    {#each groups as group (group.key)}
       <h3>
         {#if group.color}<span class="dot" style:background={group.color}></span>{/if}
         {group.name}

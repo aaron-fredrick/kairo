@@ -90,6 +90,7 @@ export async function request(method, path, body) {
 }
 
 export async function send(method, path, body, token) {
+  /** @type {Record<string, string>} */
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body && !(body instanceof FormData)) {

@@ -81,7 +81,7 @@
           readonly
           value={link}
           aria-label="Invite link"
-          onfocus={(event) => event.target.select()}
+          onfocus={(event) => event.currentTarget.select()}
         />
         <button type="button" class="button" onclick={() => copy(link)}>
           <Icon name="copy" size={18} />Copy

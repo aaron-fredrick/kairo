@@ -107,7 +107,7 @@
     {#if newPassword}
       <label class="field" role="status">
         <span>New password</span>
-        <input class="input" readonly value={newPassword} onfocus={(event) => event.target.select()} />
+        <input class="input" readonly value={newPassword} onfocus={(event) => event.currentTarget.select()} />
         <small>Shown only once. Ask them to change it after signing in.</small>
       </label>
     {/if}

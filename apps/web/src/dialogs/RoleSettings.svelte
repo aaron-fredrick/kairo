@@ -68,7 +68,7 @@
         <input
           type="checkbox"
           checked={edited.color !== null}
-          onchange={(event) => (edited.color = event.target.checked ? NEW_COLOR : null)}
+          onchange={(event) => (edited.color = event.currentTarget.checked ? NEW_COLOR : null)}
         />
         <span>Color</span>
         {#if edited.color !== null}

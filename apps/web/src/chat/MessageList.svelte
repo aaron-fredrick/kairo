@@ -1,5 +1,6 @@
 <script>
   import { tick, untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { formatDay, isSameDay } from '../lib/time.js';
   import { chat } from '../state/chat.svelte.js';
   import Icon from '../ui/Icon.svelte';
@@ -39,7 +40,7 @@
         !startsDay &&
         !startsNew &&
         previous.sender.id === message.sender.id &&
-        new Date(message.created_at) - new Date(previous.created_at) < GROUP_MS;
+        Date.parse(message.created_at) - Date.parse(previous.created_at) < GROUP_MS;
       return { message, startsDay, startsNew, isFollowing };
     });
   });
@@ -112,9 +113,9 @@
     const own = timeline.messages.findLast((message) => message.sender.id === chat.me.id);
     if (own) setEditing(own.id);
   }
-</script>
 
-<svelte:document oneditlast={editLast} />
+  $effect(() => on(document, 'editlast', editLast));
+</script>
 
 <div class="area">
   <!-- Focusable, so the arrow keys can scroll it. -->

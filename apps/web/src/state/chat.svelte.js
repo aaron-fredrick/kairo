@@ -260,9 +260,11 @@ class Chat {
   #getTimeline(roomId) {
     let timeline = this.#timelines.get(roomId);
     if (!timeline) {
-      timeline = new Timeline((query) =>
-        this.request('GET', `/api/rooms/${roomId}/messages?${new URLSearchParams(query)}`),
-      );
+      timeline = new Timeline((query) => {
+        const parameters = Object.entries(query).map(([name, value]) => [name, String(value)]);
+        const search = new URLSearchParams(parameters);
+        return this.request('GET', `/api/rooms/${roomId}/messages?${search}`);
+      });
       this.#timelines.set(roomId, timeline);
     }
     return timeline;
