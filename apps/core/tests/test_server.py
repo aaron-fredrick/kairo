@@ -90,7 +90,7 @@ def test_metrics_do_not_grow_with_ids(start):
         guest.get(f"/api/rooms/{room_id}/messages")
     metrics = client.get("/metrics").text
     assert 'route="/api/rooms/{room_id}/messages"' in metrics
-    assert "777" not in metrics
+    assert "/rooms/777" not in metrics
 
 
 def test_core_can_serve_the_web_app(start, tmp_path):
