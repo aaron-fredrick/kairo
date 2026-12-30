@@ -1,14 +1,15 @@
 """What route handlers can ask FastAPI for."""
 
+import secrets
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from fastapi.requests import HTTPConnection
 
 from kairo_core.config import Settings
 from kairo_core.container import Container, Services
-from kairo_core.errors import UnauthorizedError
+from kairo_core.errors import ForbiddenError, UnauthorizedError
 from kairo_core.infra.events import EventBus
 from kairo_core.infra.rate_limit import RateLimiter
 from kairo_core.modules.auth.models import User
@@ -116,3 +117,14 @@ MediaServiceDep = Annotated[MediaService, Depends(_get_media)]
 MessageServiceDep = Annotated[MessageService, Depends(_get_messages)]
 CurrentUser = Annotated[User, Depends(_get_user)]
 CurrentSessionId = Annotated[str, Depends(_get_session_id)]
+
+
+def require_internal_secret(
+    settings: SettingsDep, x_internal_secret: Annotated[str, Header()] = ""
+) -> None:
+    """Let only Kairo's own services pass."""
+    expected = settings.internal_secret
+    if expected is None or not secrets.compare_digest(
+        x_internal_secret.encode(), expected.get_secret_value().encode()
+    ):
+        raise ForbiddenError("Access denied")

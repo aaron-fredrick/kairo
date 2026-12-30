@@ -1,29 +1,21 @@
 """What the gateway asks core. Present only when INTERNAL_SECRET is set."""
 
-import secrets
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from kairo_core.dependencies import AuthServiceDep, GuildServiceDep, MessageServiceDep, SettingsDep
-from kairo_core.errors import ForbiddenError
+from kairo_core.dependencies import (
+    AuthServiceDep,
+    GuildServiceDep,
+    MessageServiceDep,
+    require_internal_secret,
+)
 from kairo_core.modules.auth.schemas import UserSummary
 from kairo_core.modules.message.schemas import parse_outgoing
 
-
-def _require_gateway(
-    settings: SettingsDep, x_internal_secret: Annotated[str, Header()] = ""
-) -> None:
-    expected = settings.internal_secret
-    if expected is None or not secrets.compare_digest(
-        x_internal_secret.encode(), expected.get_secret_value().encode()
-    ):
-        raise ForbiddenError("Access denied")
-
-
 router = APIRouter(
-    prefix="/internal", dependencies=[Depends(_require_gateway)], include_in_schema=False
+    prefix="/internal", dependencies=[Depends(require_internal_secret)], include_in_schema=False
 )
 
 

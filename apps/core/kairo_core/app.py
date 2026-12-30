@@ -18,9 +18,10 @@ from kairo_core.errors import KairoError
 from kairo_core.middleware import BodyLimitMiddleware, IpFilterMiddleware
 from kairo_core.modules.auth import router as auth
 from kairo_core.modules.guild import router as guild
+from kairo_core.modules.media import internal as media_internal
 from kairo_core.modules.media import router as media
 from kairo_core.modules.message import router as message
-from kairo_core.modules.realtime import internal
+from kairo_core.modules.realtime import internal as realtime_internal
 from kairo_core.modules.realtime import router as realtime
 from kairo_core.observability.logging import configure_logging
 from kairo_core.observability.metrics import add_metrics
@@ -28,7 +29,7 @@ from kairo_core.observability.tracing import add_tracing
 
 logger = structlog.get_logger(__name__)
 
-_CLEANUP_INTERVAL_SECONDS = 3600
+_MAINTENANCE_INTERVAL_SECONDS = 3600
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -43,10 +44,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             await _prepare(container)
             app.state.container = container
-            tasks = [
-                asyncio.create_task(container.thumbnails.run()),
-                asyncio.create_task(_clean_up_regularly(container)),
-            ]
+            tasks = [asyncio.create_task(_maintain_regularly(container))]
+            if container.local_previews:
+                tasks.append(asyncio.create_task(container.local_previews.run()))
             logger.info("core_started", mode=settings.kairo_mode.value)
             yield
         finally:
@@ -72,19 +72,20 @@ async def _prepare(container: Container) -> None:
     async with container.open_services() as services:
         await services.auth.ensure_superadmin()
         await services.guild.prepare_new_server()
-        # Previews that were still queued when core last stopped.
-        container.thumbnails.enqueue(await services.media.list_attachments_without_thumbnails())
 
 
-async def _clean_up_regularly(container: Container) -> None:
+async def _maintain_regularly(container: Container) -> None:
     while True:
         try:
             async with container.open_services() as services:
+                # Previews that were lost when core, a worker or Redis stopped.
+                missing = await services.media.list_attachments_without_previews()
+                await container.previews.enqueue(missing)
                 await services.auth.delete_expired_sessions()
                 await services.media.delete_unused_files()
         except Exception:
-            logger.exception("cleanup_failed")
-        await asyncio.sleep(_CLEANUP_INTERVAL_SECONDS)
+            logger.exception("maintenance_failed")
+        await asyncio.sleep(_MAINTENANCE_INTERVAL_SECONDS)
 
 
 def _add_middleware(app: FastAPI, settings: Settings) -> None:
@@ -118,7 +119,8 @@ def _add_routes(app: FastAPI, settings: Settings) -> None:
     ):
         app.include_router(router)
     if settings.internal_secret:
-        app.include_router(internal.router)
+        app.include_router(realtime_internal.router)
+        app.include_router(media_internal.router)
 
 
 def _serve_web_app(app: FastAPI, web_dir: Path) -> None:

@@ -1,4 +1,4 @@
-"""Command line: `python -m kairo_core [init | migrate]`."""
+"""Command line: `python -m kairo_core [init | migrate | worker]`."""
 
 import argparse
 import asyncio
@@ -9,8 +9,9 @@ from pathlib import Path
 import uvicorn
 from pydantic import ValidationError
 
-from kairo_core.config import Settings
+from kairo_core.config import Settings, WorkerSettings
 from kairo_core.infra.database import Database
+from kairo_core.worker import run_worker
 
 _ENV_FILE = Path(".env")
 # Messages are at most 4000 characters; files go through HTTP.
@@ -23,14 +24,19 @@ def main() -> int:
         "command",
         nargs="?",
         default="serve",
-        choices=["serve", "init", "migrate"],
-        help="serve (default), init: write a .env with new secrets, migrate: update the database",
+        choices=["serve", "init", "migrate", "worker"],
+        help="serve (default); init: write a .env with new secrets; migrate: update the database; "
+        "worker: make previews for core",
     )
     command = parser.parse_args().command
     if command == "init":
         return _write_env_file()
     try:
-        settings = Settings()  # pyright: ignore[reportCallIssue] - read from the environment
+        # The checker cannot know that missing values are read from the environment.
+        if command == "worker":
+            asyncio.run(run_worker(WorkerSettings()))  # pyright: ignore[reportCallIssue]
+            return 0
+        settings = Settings()  # pyright: ignore[reportCallIssue]
     except ValidationError as error:
         _explain(error)
         return 1

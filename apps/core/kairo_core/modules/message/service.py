@@ -1,5 +1,4 @@
 from collections import defaultdict
-from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -17,7 +16,9 @@ from kairo_core.modules.guild.member import Member
 from kairo_core.modules.guild.permissions import Permission
 from kairo_core.modules.guild.service import GuildService
 from kairo_core.modules.media.models import Attachment
+from kairo_core.modules.media.preview_queue import PreviewQueue
 from kairo_core.modules.media.service import MediaService
+from kairo_core.modules.media.urls import thumbnail_urls
 from kairo_core.modules.message.models import DirectMessage, Message, Reaction, ReadState
 from kairo_core.modules.message.schemas import (
     DirectMessageResponse,
@@ -54,7 +55,7 @@ class MessageCollaborators:
     guild: GuildService
     media: MediaService
     events: EventBus
-    enqueue_thumbnails: Callable[[Iterable[int]], None]
+    previews: PreviewQueue
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,21 @@ class MessageService:
         self._guild = collaborators.guild
         self._media = collaborators.media
         self._events = collaborators.events
-        self._enqueue_thumbnails = collaborators.enqueue_thumbnails
+        self._previews = collaborators.previews
+
+    async def announce_previews(self, attachment: Attachment) -> None:
+        room_id = await self.get_room_id(attachment.message_id)
+        if room_id is None:
+            return  # the message was deleted meanwhile
+        await self._events.publish(
+            room_channel(room_id),
+            {
+                "event": "thumbnails_ready",
+                "room_id": room_id,
+                "attachment_id": attachment.id,
+                "thumbnails": thumbnail_urls(attachment.id),
+            },
+        )
 
     async def list_room_messages(
         self, user: User, room_id: int, page: Page
@@ -165,7 +180,7 @@ class MessageService:
         # Saved before anyone is told, so an announced message can always be fetched again.
         await self._db.commit()
         await self._events.publish(room_channel(room_id), response.to_event())
-        self._enqueue_thumbnails(
+        await self._previews.enqueue(
             attachment.attachment_id
             for attachment in response.attachments
             if not attachment.thumbnails_ready

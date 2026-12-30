@@ -26,6 +26,13 @@ PDF previews need Poppler's `pdftoppm` on the PATH. Without it, PDFs get a plain
 If the proxy runs on another computer or in another container, set `TRUSTED_PROXIES` to its address
 or network. Core limits sign-in attempts per address, and would otherwise count all visitors as one.
 
+## With separate workers
+
+Core makes previews itself unless `EXTERNAL_WORKER=true`. Then start any number of workers with
+`python -m kairo_core worker`. They need `CORE_URL`, the same `REDIS_URL` and `INTERNAL_SECRET` as
+core, and the same files: a shared `DATA_DIR` or the same S3 settings. If one stops in the middle of
+a job, another finishes it.
+
 ## With the gateway
 
 Core holds live connections itself unless you add the [gateway](../gateway/README.md). Then set the
