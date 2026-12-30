@@ -11,8 +11,8 @@ How the parts fit together is in [Architecture](../architecture/README.md).
 | Phase | Result | Status |
 | --- | --- | --- |
 | [1. Foundation](#phase-1-foundation) | A core that starts, is tested, and does not leak private data | In progress |
-| [2. Gateway](#phase-2-gateway) | Live connections in their own application | Built and tested locally; CI has not run |
-| [3. Servers and interface](#phase-3-servers-and-interface) | Channels, roles, invites and a proper interface | Built and tested locally; CI has not run |
+| [2. Gateway](#phase-2-gateway) | Live connections in their own application | Done |
+| [3. Servers and interface](#phase-3-servers-and-interface) | Channels, roles, invites and a proper interface | Built and tested; not yet used by a real group |
 | [4. Hosting](#phase-4-hosting) | Prepared setups and guides for every way to host | Planned |
 | [5. Client and voice](#phase-5-client-and-voice) | Desktop and Android app, with calls | Planned |
 
@@ -25,7 +25,7 @@ A phase is finished when everything under "Done when" is true, not when its code
 - [x] One migration history, also for databases made by earlier versions
 - [x] Carry over main's features: guests, staff, rooms, messages, files, avatars, presence
 - [x] A test for every problem found in the old code (below)
-- [ ] CI that tests what is in the repository, and a container image: written, not yet run
+- [x] CI that tests what is in the repository, and a container image
 - [ ] Remove the folders of the previous design
 
 Problems in the old code that this phase removes:
@@ -54,7 +54,7 @@ app works against core.
 - [x] Reconnect, send again and catch up in the web app without reloading
 - [x] One command that runs everything locally, without Docker ([dev](../../dev/README.md))
 - [x] Load test with several copies
-- [ ] The same tests in CI with a real Redis, and a container image: written, not yet run
+- [x] The same tests in CI with a real Redis, and a container image
 
 **Done when** any copy of the gateway or core can be stopped during a chat without losing a message.
 
@@ -96,4 +96,5 @@ app works against core.
 - A fixed problem comes with a test that fails without the fix.
 - Decisions go into [decisions.md](../architecture/decisions.md) with their reason, in the same pull
   request.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) describes the branches and the checks a change must pass.
 - Tick items off here in the pull request that finishes them.
