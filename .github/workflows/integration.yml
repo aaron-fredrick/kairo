@@ -20,6 +20,8 @@ jobs:
             tests: dev/tests/test_protocol.py
           - name: Failover
             tests: dev/tests/test_failover.py
+          - name: Workers
+            tests: dev/tests/test_workers.py
     services:
       postgres:
         image: postgres:16-alpine
@@ -58,28 +60,74 @@ jobs:
         if: matrix.name == 'Failover'
         run: uv run --project apps/core pytest dev/tests/test_failover.py -k redis_restarts
 
-  images:
-    name: Images together
+  setup:
+    name: Setup (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      KAIRO_CORE_IMAGE: kairo-core:test
+      KAIRO_GATEWAY_IMAGE: kairo-gateway:test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Solo, url: "http://localhost:8000" }
+          - { name: Standard, url: "http://localhost" }
+          - { name: Swarm, url: "http://localhost" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -f apps/core/Dockerfile -t kairo-core .
-      - run: docker build -t kairo-gateway apps/gateway
-      - name: Start core, Redis and the gateway, and wait until they are ready
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --project apps/core --locked
+      - run: docker build -f apps/core/Dockerfile -t "$KAIRO_CORE_IMAGE" .
+      - run: docker build -t "$KAIRO_GATEWAY_IMAGE" apps/gateway
+        if: matrix.name != 'Solo'
+
+      - name: Start Solo
+        if: matrix.name == 'Solo'
         run: |
-          docker network create kairo
-          secret="$(openssl rand -hex 32)"
-          docker run -d --name redis --network kairo redis:7-alpine
-          docker run -d --name core --network kairo \
-            -e JWT_SECRET="$(openssl rand -hex 32)" -e ADMIN_PASSWORD="$(openssl rand -hex 12)" \
-            -e REDIS_URL=redis://redis:6379/0 -e INTERNAL_SECRET="$secret" kairo-core
-          docker run -d --name gateway --network kairo --restart on-failure -p 8100:8100 \
-            -e CORE_URL=http://core:8000 -e REDIS_URL=redis://redis:6379/0 \
-            -e INTERNAL_SECRET="$secret" kairo-gateway
-          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
-            http://localhost:8100/health/ready; then
-            docker logs core
-            docker logs gateway
-            exit 1
-          fi
+          sh deploy/setup.sh solo
+          docker compose -f deploy/solo/compose.yaml up -d
+      - name: Start Standard, with two workers and monitoring
+        if: matrix.name == 'Standard'
+        run: |
+          sh deploy/setup.sh standard
+          echo "GRAFANA_PASSWORD=$(openssl rand -hex 12)" >> deploy/standard/.env
+          docker compose -f deploy/standard/compose.yaml -f deploy/monitoring/compose.yaml \
+            up -d --scale worker=2
+      - name: Start Swarm
+        if: matrix.name == 'Swarm'
+        run: |
+          docker swarm init --advertise-addr 127.0.0.1
+          docker node update --label-add kairo.data=true "$(docker node ls -q)"
+          sh deploy/swarm/create-secrets.sh > /dev/null
+          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
+
+      - name: Wait until it is ready
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
+        env:
+          URL: ${{ matrix.url }}
+      - name: Chat and share a picture
+        run: uv run --project apps/core python dev/check_setup.py "$URL"
+        env:
+          URL: ${{ matrix.url }}
+      - name: Check that Prometheus reads core's metrics
+        if: matrix.name == 'Standard'
+        run: |
+          for _ in $(seq 30); do
+            answer="$(docker exec kairo-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=up')"
+            if echo "$answer" | grep -q '"1"\]'; then exit 0; fi
+            sleep 2
+          done
+          echo "$answer"
+          exit 1
+
+      - name: Show the logs
+        if: failure()
+        run: |
+          docker service ls 2> /dev/null || true
+          for container in $(docker ps -aq); do
+            docker inspect --format '== {{.Name}} {{.State.Status}}' "$container"
+            docker logs --tail 40 "$container" 2>&1
+          done
