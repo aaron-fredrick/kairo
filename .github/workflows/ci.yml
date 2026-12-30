@@ -1,0 +1,60 @@
+# Everything a change must pass before it can be merged. Each service has a file of its own;
+# "CI passed" sums them up and is the check that main and dev require.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_call: # from release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  core:
+    name: Core
+    uses: ./.github/workflows/service-core.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  gateway:
+    name: Gateway
+    uses: ./.github/workflows/service-gateway.yml
+
+  web:
+    name: Web
+    uses: ./.github/workflows/service-web.yml
+
+  integration:
+    name: Integration
+    uses: ./.github/workflows/integration.yml
+
+  repository:
+    name: Repository / Lint workflows and Dockerfiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Check Dockerfiles
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo hadolint/hadolint:v2.19.0 \
+            hadolint --failure-threshold warning --ignore DL3008 \
+            apps/core/Dockerfile apps/gateway/Dockerfile
+
+  passed:
+    name: CI passed
+    if: always()
+    needs: [core, gateway, web, integration, repository]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to have succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

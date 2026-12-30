@@ -1,87 +1,60 @@
 # Kairo
 
-Kairo is a self-hosted, distributed real-time communication platform built for speed and modularity. It supports room/channel-based chat, persistent message history, and horizontal scaling via a shared Redis event bus.
+A chat server that friends host themselves, on a home network or over the internet. It starts on one
+computer without a database server, and is designed to grow to several.
 
-## Features
-- **Realtime Messaging**: WebSocket connections with low latency.
-- **Stateless App Nodes**: Horizontally scalable FastAPI app instances.
-- **Event Bus & Presence**: Redis Pub/Sub coordinates events between nodes; stores active user presence and typing indicators.
-- **Persistent Storage**: PostgreSQL database for rooms, messages, and user records.
-- **Anonymous Username Generation**: Automatic `adjective-noun` formatting for anonymous guests.
+**Status:** being rebuilt. Text chat works: channels, roles, invites, files, reactions and
+search. Voice calls and the apps for desktop and Android are [planned](docs/plan/README.md).
 
-## Architecture
+## Try it
 
-```
-                                  +-------------------+
-                                  |   Web Client      |
-                                  +---------+---------+
-                                            | (HTTP/WS)
-                                            v
-                                  +---------+---------+
-                                  |   FastAPI Node    |
-                                  +---+-----------+---+
-                                      |           |
-               +----------------------+           +----------------------+
-               | (SQL / AsyncPG)                                         | (Pub/Sub & Cache)
-               v                                                         v
-    +----------+----------+                                   +----------+----------+
-    |     PostgreSQL      |                                   |        Redis        |
-    | (Persistent Storage)|                                   | (Event Bus/Presence)|
-    +---------------------+                                   +---------------------+
+You need [uv](https://docs.astral.sh/uv/) and Node.js 22.
+
+```shell
+cd apps/web
+npm ci
+npm run build
+
+cd ../core
+uv run python -m kairo_core init
 ```
 
-## Structure
-- `/src/backend` — Chat API (FastAPI): endpoints, models, services, WebSockets, storage.
-- `/src/register` — Service registry and dynamic Caddy/Nginx config (distributed deployments).
-- `/shared` — Cross-service utilities (e.g. HMAC auth).
-- `/frontend` — Frontend application source (Svelte/React).
-- `/infra` - Docker Compose and Nginx configuration templates.
-- `/scripts` - Automation scripts for server startup, database migrations, and database seeding.
+`init` writes a `.env` file with new secrets. Add this line to it, so core serves the web app:
 
-## Setup & Running
-
-### Prerequisites
-- Python 3.10+
-- Node.js 18+ (for local frontend development)
-- PostgreSQL & Redis (running locally or via Docker)
-
-### Run locally (no Docker)
-
-Install deps once: `pip install -r requirements.txt`, copy `.env.example` → `.env`.
-
-**`run`** = local profile on the host (built UI + API):
-
-```bash
-./scripts/run.sh          # Linux/macOS
-scripts\run.bat           # Windows
+```shell
+WEB_DIR=../web/dist
 ```
 
-Open **http://127.0.0.1:8000**. Uses `.env` (sqlite + local event bus by default).
+Then start it:
 
-**`run_dev`** = local-dev on the host (API reload + Vite):
-
-```bash
-./scripts/run_dev.sh
-scripts\run_dev.bat
+```shell
+uv run python -m kairo_core
 ```
 
-API **http://127.0.0.1:8000**, frontend **http://127.0.0.1:5173**.
+Open <http://127.0.0.1:8000> and sign in as `admin`, with the password from `.env`. "Invite people"
+makes a link for your friends. To let others on your network join, add `HOST=0.0.0.0` too. Before
+opening it to the internet, make the server invite-only in its settings
+and put a reverse proxy with HTTPS in front.
 
-### Run with Docker
+That is a complete server. [dev/run.py](dev/README.md) also starts the gateway, which larger
+servers use for live connections.
 
-Same profiles, in containers (Postgres, Redis, MinIO, Caddy):
+With Docker instead, from the repository's root:
 
-```bash
-scripts\compose\local.bat
-scripts\compose\local-dev.bat
-./scripts/compose/distributed.sh --scale app-backend=2
+```shell
+docker build -f apps/core/Dockerfile -t kairo-core .
+docker run -p 8000:8000 -v kairo:/data -e JWT_SECRET=<at least 32 random characters> -e ADMIN_PASSWORD=<password> kairo-core
 ```
 
-Open **http://127.0.0.1** (Caddy). See [scripts/README.md](scripts/README.md).
+## Find your way
 
-### Quick check
+| | |
+| --- | --- |
+| [docs/](docs/README.md) | The plan, the architecture and its diagrams |
+| [apps/core](apps/core/README.md) | The server: accounts, roles, channels, messages, files |
+| [apps/gateway](apps/gateway/README.md) | Live connections, for servers that outgrow one process |
+| [dev](dev/README.md) | Running and testing the services together on your computer |
+| [apps/web](apps/web) | The interface in the browser |
 
-```bash
-./scripts/check.sh
-scripts\check.bat
-```
+`infra/`, `scripts/`, `tests/`, `database/`, `packages/`, `shared/`, `migrations/`, `apps/ws` and the
+`apps/*-worker` folders belong to the previous design and do not work with this one.

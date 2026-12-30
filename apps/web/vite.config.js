@@ -1,43 +1,32 @@
-import { defineConfig } from 'vite'
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import path from 'path'
-import fs from 'fs'
+import { readFileSync } from 'node:fs';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
 
-// https://vitejs.dev/config/
+/** Answer unknown addresses the way the finished app does, not with the app itself. */
+const notFoundPage = {
+  name: 'not-found-page',
+  configureServer: (server) => () => {
+    server.middlewares.use((_request, response) => {
+      response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end(readFileSync('public/404.html'));
+    });
+  },
+};
+
+const core = process.env.KAIRO_CORE_URL ?? 'http://127.0.0.1:8000';
+
 export default defineConfig({
-  plugins: [
-    svelte()
-  ],
-
-  resolve: {
-    alias: {
-      '$lib': path.resolve(__dirname, './src/lib'),
-    },
-  },
-
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    sourcemap: false,
-    minify: 'esbuild'
-  },
-
+  appType: 'mpa',
+  plugins: [svelte(), notFoundPage],
+  // Lets tests use the browser version of Svelte's reactivity.
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : {},
+  build: { sourcemap: false },
   server: {
     host: '127.0.0.1',
-    configureServer(server) {
-      return () => {
-        const notFoundPage = path.resolve(__dirname, 'public/404.html')
-
-        server.middlewares.use((_req, res) => {
-          if (fs.existsSync(notFoundPage)) {
-            res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' })
-            res.end(fs.readFileSync(notFoundPage, 'utf-8'))
-          } else {
-            res.writeHead(404)
-            res.end('404 Not Found')
-          }
-        })
-      }
+    proxy: {
+      '/api': core,
+      '/auth': core,
+      '/ws': { target: core, ws: true },
     },
   },
-})
+});

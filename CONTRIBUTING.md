@@ -26,12 +26,43 @@ This section guides you through submitting an enhancement suggestion for Kairo, 
 
 ### Pull Requests
 
-* Fill in the required template.
-* Do not include issue numbers in the PR title.
-* Include screenshots and animated GIFs in your pull request whenever possible.
-* Follow the Python and Javascript coding styles.
-* Document new code based on the Documentation Styleguide.
-* End files with a newline.
+* Start a branch from `dev`, named after its purpose, such as `feat/voice` or `fix/upload-limit`.
+* Open the pull request into `dev`. Do not include issue numbers in the title.
+* Say what changes, how you tested it, and what you could not test.
+* Include screenshots when the interface changes.
+* Update the documentation in the same pull request.
+
+## Branches
+
+| Branch | Holds | Changes through |
+| --- | --- | --- |
+| `main` | What is released. Every merge publishes the `latest` images. | A pull request from `dev`, as a merge commit |
+| `dev` | The next release | A pull request that is up to date with `dev` |
+| `feat/…`, `fix/…`, `docs/…`, `ci/…` | One piece of work | Anything; deleted after merging |
+
+`main` and `dev` cannot be deleted, force-pushed or pushed to directly. A pull request needs
+**CI passed** and **Security passed**, and no open review comments. The repository's owner can merge
+without them in an emergency. The rules are in [.github/rulesets](.github/rulesets); GitHub does not
+read these files, so import them again after changing them.
+
+## Checks
+
+| Workflow | Checks |
+| --- | --- |
+| [Core](.github/workflows/service-core.yml) | Lint, types, tests on SQLite and PostgreSQL, image |
+| [Gateway](.github/workflows/service-gateway.yml) | Lint, Clippy, tests, image |
+| [Web](.github/workflows/service-web.yml) | Lint, types, tests, build |
+| [Integration](.github/workflows/integration.yml) | Event protocol, failover, and the images together |
+| [Security](.github/workflows/security.yml) | Code scan, vulnerable dependencies, leaked secrets; also every Monday |
+| [Release](.github/workflows/release.yml) | All of CI, then publishes the images; only on `main` and version tags |
+
+[CI](.github/workflows/ci.yml) runs the first four. To run the same checks before pushing:
+
+```shell
+cd apps/core && uv run ruff check . ../../dev && uv run pyright && uv run pytest
+cd apps/gateway && cargo clippy --all-targets -- -D warnings && cargo test
+cd apps/web && npm run lint && npm run check && npm test
+```
 
 ## Styleguides
 

@@ -1,0 +1,3 @@
+extend = "../apps/core/pyproject.toml"
+# These scripts start programs and use sleeps and asserts, which is their job.
+lint.extend-ignore = ["S", "ASYNC"]
