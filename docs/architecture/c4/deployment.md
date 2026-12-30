@@ -1,12 +1,12 @@
 # Deployment diagrams
 
-Four ways to host Kairo. The prepared files for them arrive in [phase 4](../../plan/README.md#phase-4-hosting);
-until then these are the targets.
+Four ways to host Kairo. The files for the first three are in [deploy](../../../deploy/README.md); Kubernetes
+follows in [phase 4](../../plan/README.md#phase-4-hosting).
 
-| Setup | For | Copies of core | Gateway and Redis | Database | Files |
+| Setup | For | Copies of core | Gateway, worker and Redis | Database | Files |
 | --- | --- | --- | --- | --- | --- |
 | **Solo** | One computer, a group of friends | 1 | None | SQLite | Local folder |
-| **Standard** | One server with Docker Compose | 1 | Optional | PostgreSQL | Local folder or S3 |
+| **Standard** | One server with Docker Compose | 1 | Yes | PostgreSQL | Local folder |
 | **Cluster** | Several servers: Swarm or Kubernetes | 2 or more | Yes | PostgreSQL | S3 |
 | **Bring your own** | You already run a database, Redis or storage | Any | Yours | Yours | Yours |
 
@@ -70,9 +70,9 @@ flowchart TB
     classDef external fill:#292524,stroke:#a8a29e,color:#e7e5e4
     classDef planned fill:#1f2937,stroke:#9ca3af,color:#e5e7eb,stroke-dasharray:6 4
     class friends person
-    class web,core,gateway system
+    class web,core,gateway,worker system
     class db,redis,files store
-    class worker,voice planned
+    class voice planned
     class proxy,migrate external
 ```
 

@@ -10,9 +10,14 @@
 | Small servers do not run the gateway | Core keeps its own realtime module, so one process and no Redis are enough. The same tests check both, so they cannot drift apart. | Requiring Redis and a second process everywhere |
 | The sender picks a nonce, and core saves each nonce once | A client can send again whenever it is unsure, which is what makes a crash in the middle of sending harmless | Hoping that the first attempt arrived |
 | The gateway asks core over HTTP | The rules stay in one place, and the gateway needs no access to the database or the signing secret | Checking tokens and rooms in the gateway |
+| SeaweedFS as storage in the Swarm setup | The MinIO image could not be downloaded anonymously when we checked. Compose setups use a local folder. | MinIO |
 | LiveKit for voice | Relaying audio through home routers and firewalls is hard, and already solved there | Writing our own media server |
 | SQLite or PostgreSQL, one migration history | One computer should need no database setup, and moving up should not mean another schema | PostgreSQL only |
 | The `register` service is dropped | Docker, Kubernetes and proxies already know which copies are healthy | Maintaining our own service registry |
+| The worker is core's package with another command | It shares the code for files and previews, and one image is less to build and update | A service with its own copy of that code |
+| The worker asks core over HTTP and takes jobs from Redis | Core stays the only application that uses the database. A job lost in Redis is found again, because core regularly looks for files without previews. | Workers that write to the database |
+| Messages are saved at once, by core | A message in a queue is lost if the queue is, and could not be shown to be saved | A worker that writes messages to the database later |
+| Core deletes unused files itself, every hour | It is a short database query and a few deletions, so another service would only add work | A clean-up worker |
 | Sessions are stored, and refresh tokens work once | Signing out takes effect immediately, and a stolen refresh token stops working after use | Tokens that stay valid until they expire |
 | One installation is one server | A group has one place, and hosting a second one is cheap. Accounts, roles and limits stay simple. | Many servers in one installation, as Discord has |
 | Permissions come from roles, and visibility from the channel | Two questions with one answer each: "may this person do it?" and "may they see it?" | Exceptions for each permission in each channel |
@@ -32,5 +37,4 @@
 
 | Question | Leaning towards | Needed by |
 | --- | --- | --- |
-| Which storage server do the prepared setups include? | SeaweedFS, because the MinIO image could not be downloaded anonymously when we checked. Local files stay the default. | Phase 4 |
 | Does background voice work reliably on Android? | Build a small test app before anything else in phase 5 | Phase 5 |

@@ -11,7 +11,7 @@ An application is something you start, copy and update on its own.
 | **core** | Accounts, roles, channels, messages, files. The only application that uses the database. | Holding many live connections, on servers that run the gateway | Python, FastAPI | Works |
 | **web** | The interface in the browser | Any rule that matters for security | Svelte | Works |
 | **gateway** | Live connections, delivering events, who is online | Saving anything; deciding who may see what | Rust | Works; only needed to grow |
-| **worker** | Slow jobs: previews, push notifications, clean-up | Writing to the database; it reports results to core | Python | Phase 4 |
+| **worker** | Slow jobs: previews now, push notifications later | Using the database; it reports results to core | Python, in the same package as core | Works; only needed to grow |
 | **voice** | Carrying audio between people in a call | Deciding who may join; core signs the ticket | LiveKit, unmodified | Phase 5, optional |
 | **client** | The desktop and Android app | Its own copy of the interface; it shares the web app's | Rust, Tauri | Phase 5 |
 
@@ -52,11 +52,13 @@ apps/core/kairo_core/
   config.py         settings, and the checks on them
   app.py            puts the application together
   container.py      builds what lives as long as the process
+  worker.py         the separate worker, `python -m kairo_core worker`
   dependencies.py   what routes can ask for, including the signed-in user
   infra/            database, events, file storage
   modules/<name>/   models, service (the rules), router (HTTP only), schemas
 apps/core/migrations/   the only database history
 apps/gateway/src/       main (routes), connection, events, presence, core_client, config
 apps/web/               the browser interface
+deploy/                 prepared setups: Solo, Standard, Swarm, monitoring
 dev/                    runs and tests the services together
 ```

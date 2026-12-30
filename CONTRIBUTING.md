@@ -52,7 +52,7 @@ read these files, so import them again after changing them.
 | [Core](.github/workflows/service-core.yml) | Lint, types, tests on SQLite and PostgreSQL, image |
 | [Gateway](.github/workflows/service-gateway.yml) | Lint, Clippy, tests, image |
 | [Web](.github/workflows/service-web.yml) | Lint, types, tests, build |
-| [Integration](.github/workflows/integration.yml) | Event protocol, failover, and the images together |
+| [Integration](.github/workflows/integration.yml) | Event protocol, failover, workers, and every setup in [deploy](deploy/README.md) |
 | [Security](.github/workflows/security.yml) | Code scan, vulnerable dependencies, leaked secrets; also every Monday |
 | [Release](.github/workflows/release.yml) | All of CI, then publishes the images; only on `main` and version tags |
 
