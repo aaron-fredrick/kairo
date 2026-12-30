@@ -44,7 +44,7 @@ lost connection.
 
 | `event` | Fields | Sent to |
 | --- | --- | --- |
-| `new_message` | `message` | The channel. If the nonce was used before, only the sender. |
+| `new_message` | `message` | The channel; again if the sender repeats it, so expect the same message twice. |
 | `message_updated` | `message` | The channel |
 | `message_deleted` | `room_id`, `message_id` | The channel |
 | `reaction_changed` | `room_id`, `message_id`, `emoji`, `user_id`, `is_added` | The channel |

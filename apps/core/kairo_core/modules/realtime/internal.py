@@ -45,7 +45,7 @@ class SendRequest(SessionReference):
 
 
 class SendResponse(BaseModel):
-    # Set if the message had been sent before: then only its sender still needs to hear of it.
+    # Set if the message had been sent before, to confirm it to its sender directly.
     earlier_event: dict[str, Any] | None
 
 
