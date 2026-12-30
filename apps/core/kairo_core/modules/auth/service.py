@@ -16,6 +16,7 @@ from kairo_core.errors import (
     UnauthorizedError,
     UnavailableError,
 )
+from kairo_core.infra.database import lock_until_commit
 from kairo_core.modules.auth.models import AccountStatus, Session, User
 from kairo_core.modules.auth.tokens import (
     AccessClaims,
@@ -217,6 +218,8 @@ class AuthService:
         limit = self._settings.guest_limit
         if limit is None:
             return
+        # Otherwise guests who join at the same moment would all see the same free place.
+        await lock_until_commit(self._db, "guest_capacity")
         # Sessions last for weeks, so count only guests whose app is still refreshing its token.
         active_since = datetime.now(UTC) - 2 * timedelta(
             minutes=self._settings.access_token_minutes

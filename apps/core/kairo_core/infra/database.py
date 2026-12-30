@@ -5,7 +5,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import DateTime, MetaData, event, func, inspect, text
+from sqlalchemy import DateTime, MetaData, event, func, inspect, select, text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -86,6 +86,16 @@ class Database:
 
     async def close(self) -> None:
         await self.engine.dispose()
+
+
+async def lock_until_commit(db: AsyncSession, name: str) -> None:
+    """Let one transaction at a time, across all copies of core, pass this point."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(name))))
+        return
+    # On SQLite a savepoint opens a write transaction, and only one of those can exist.
+    async with db.begin_nested():
+        await db.execute(text("SELECT 1"))
 
 
 def _configure_sqlite(connection, _record) -> None:

@@ -261,7 +261,13 @@ class MessageService:
 
     async def mark_read(self, user: User, room_id: int, message_id: int) -> None:
         await self._guild.require_visible_room(user, room_id)
-        await self._advance_read_state(user.id, room_id, message_id)
+        # A client may name any number, and one from the future would hide later messages.
+        last_read = await self._db.scalar(
+            select(func.max(Message.id)).where(Message.room_id == room_id, Message.id <= message_id)
+        )
+        if last_read is None:
+            return
+        await self._advance_read_state(user.id, room_id, last_read)
         await self._db.commit()
 
     async def get_activity(self, user: User, room_ids: list[int]) -> dict[int, RoomActivity]:

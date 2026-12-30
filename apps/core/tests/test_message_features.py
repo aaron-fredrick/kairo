@@ -108,6 +108,15 @@ def test_unread_channels(guest, other_guest):
     assert not _is_unread(other_guest), "reading does not go backwards"
 
 
+def test_reading_ahead_does_not_hide_later_messages(guest, other_guest):
+    guest.send(1, "one")
+    path = "/api/rooms/1/read"
+    assert other_guest.put(path, json={"message_id": 1_000_000}).status_code == 204
+    assert not _is_unread(other_guest)
+    guest.send(1, "two")
+    assert _is_unread(other_guest)
+
+
 def test_search_covers_visible_channels_only(admin, guest, rooms):
     admin.send(rooms["admins"], "the Party is secret")
     for text in ("party tonight", "100% sure", "PARTY over"):

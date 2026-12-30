@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from tests.conftest import ADMIN_PASSWORD, PASSWORD, join, login, register
@@ -90,6 +92,13 @@ def test_the_guest_limit_is_enforced(start):
     assert client.post("/auth/join", json={}).status_code == 503
     first.post("/auth/logout")
     assert client.post("/auth/join", json={}).status_code == 200
+
+
+def test_simultaneous_guests_cannot_exceed_the_limit(start):
+    client = start(guest_limit=2)
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda _: client.post("/auth/join", json={}), range(8)))
+    assert sorted(answer.status_code for answer in answers) == [200] * 2 + [503] * 6
 
 
 def test_registered_accounts(client):
