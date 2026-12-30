@@ -142,6 +142,15 @@ class MediaService:
         query = select(Attachment.id).join(Upload).where(Upload.thumbnails_ready.is_(False))
         return list(await self._db.scalars(query))
 
+    async def count_attachments_without_previews(self) -> int:
+        query = (
+            select(func.count())
+            .select_from(Attachment)
+            .join(Upload)
+            .where(Upload.thumbnails_ready.is_(False))
+        )
+        return await self._db.scalar(query) or 0
+
     async def get_usage(self) -> Usage:
         """Count the stored files, without their previews."""
         row = (

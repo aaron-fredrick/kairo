@@ -46,14 +46,14 @@ class AdminService:
         usage = await self._media.get_usage()
         return OverviewResponse(
             version=VERSION,
-            members=len(await self._auth.list_registered()),
+            members=await self._auth.count_registered(),
             guests_online=guests_online,
             members_online=len(people) - guests_online,
             messages=await self._messages.count(),
             messages_today=await self._messages.count(since),
             files=usage.files,
             files_bytes=usage.size_bytes,
-            previews_waiting=len(await self._media.list_attachments_without_previews()),
+            previews_waiting=await self._media.count_attachments_without_previews(),
             failed_sign_ins_today=await self._audit.count_since(Action.SIGN_IN_FAILED, since),
             checks=checks,
         )

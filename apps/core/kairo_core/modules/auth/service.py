@@ -197,6 +197,14 @@ class AuthService:
         )
         return list(await self._db.scalars(query))
 
+    async def count_registered(self) -> int:
+        query = (
+            select(func.count())
+            .select_from(User)
+            .where(User.is_anonymous.is_(False), User.status == AccountStatus.ACTIVE)
+        )
+        return await self._db.scalar(query) or 0
+
     async def list_banned(self) -> list[User]:
         query = select(User).where(User.status == AccountStatus.BANNED).order_by(User.username)
         return list(await self._db.scalars(query))
