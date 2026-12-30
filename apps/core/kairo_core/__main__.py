@@ -52,12 +52,13 @@ def main() -> int:
 def _write_env_file() -> int:
     admin_password = secrets.token_urlsafe(12)
     try:
-        with _ENV_FILE.open("x", encoding="utf-8") as env_file:
+        # Private from the start, so nobody can read the secrets before its mode is changed.
+        _ENV_FILE.touch(mode=0o600, exist_ok=False)
+        with _ENV_FILE.open("w", encoding="utf-8") as env_file:
             env_file.write(f"JWT_SECRET={secrets.token_hex(32)}\nADMIN_PASSWORD={admin_password}\n")
     except FileExistsError:
         print(f"{_ENV_FILE.resolve()} already exists; nothing was changed.", file=sys.stderr)
         return 1
-    _ENV_FILE.chmod(0o600)
     print(f"Wrote {_ENV_FILE.resolve()}.")
     print("Sign in as 'admin' with the ADMIN_PASSWORD in that file.")
     return 0
