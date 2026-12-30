@@ -4,6 +4,7 @@
   import AccountDialog from '../dialogs/AccountDialog.svelte';
   import CategoryDialog from '../dialogs/CategoryDialog.svelte';
   import ChannelDialog from '../dialogs/ChannelDialog.svelte';
+  import DashboardDialog from '../dialogs/DashboardDialog.svelte';
   import InviteDialog from '../dialogs/InviteDialog.svelte';
   import MemberDialog from '../dialogs/MemberDialog.svelte';
   import SettingsDialog from '../dialogs/SettingsDialog.svelte';
@@ -18,6 +19,7 @@
     account: AccountDialog,
     category: CategoryDialog,
     channel: ChannelDialog,
+    dashboard: DashboardDialog,
     invite: InviteDialog,
     member: MemberDialog,
     settings: SettingsDialog,

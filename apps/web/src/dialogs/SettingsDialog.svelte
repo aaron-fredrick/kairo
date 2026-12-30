@@ -1,6 +1,8 @@
 <script>
+  import { untrack } from 'svelte';
   import { chat } from '../state/chat.svelte.js';
   import Dialog from '../ui/Dialog.svelte';
+  import Tabs from '../ui/Tabs.svelte';
   import BanSettings from './BanSettings.svelte';
   import RoleSettings from './RoleSettings.svelte';
   import ServerSettings from './ServerSettings.svelte';
@@ -14,46 +16,16 @@
   ];
 
   let pages = $derived(PAGES.filter((page) => chat.can(page.permission)));
-  let chosen = $state(null);
+  let chosen = $state(untrack(() => pages[0]?.name));
+  // A role can change while the dialog is open, and take the chosen page away.
   let page = $derived(pages.find(({ name }) => name === chosen) ?? pages[0]);
 </script>
 
 <Dialog title="Settings" size="large" {onclose}>
-  <nav aria-label="Settings">
-    {#each pages as { name } (name)}
-      <button
-        type="button"
-        aria-current={name === page.name ? 'page' : undefined}
-        onclick={() => (chosen = name)}
-      >
-        {name}
-      </button>
-    {/each}
-  </nav>
+  <Tabs
+    label="Settings"
+    names={pages.map(({ name }) => name)}
+    bind:chosen={() => page?.name, (name) => (chosen = name)}
+  />
   {#if page}<page.content />{/if}
 </Dialog>
-
-<style>
-  nav {
-    display: flex;
-    gap: var(--space-4);
-    margin-bottom: var(--space-4);
-    border-bottom: 1px solid var(--line);
-  }
-
-  button {
-    min-height: 44px;
-    margin-bottom: -1px;
-    padding: 0;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: var(--text-soft);
-    font-weight: 600;
-  }
-
-  button[aria-current] {
-    border-color: var(--accent);
-    color: var(--text);
-  }
-</style>
