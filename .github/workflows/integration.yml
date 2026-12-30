@@ -22,6 +22,8 @@ jobs:
             tests: dev/tests/test_failover.py
           - name: Workers
             tests: dev/tests/test_workers.py
+          - name: Telemetry
+            tests: dev/tests/test_telemetry.py
     services:
       postgres:
         image: postgres:16-alpine
@@ -90,11 +92,13 @@ jobs:
         run: |
           sh deploy/setup.sh solo
           docker compose -f deploy/solo/compose.yaml up -d
-      - name: Start Standard, with two workers and monitoring
+      - name: Start Standard, with two workers, a folder for the files, and monitoring
         if: matrix.name == 'Standard'
         run: |
           sh deploy/setup.sh standard
           echo "GRAFANA_PASSWORD=$(openssl rand -hex 12)" >> deploy/standard/.env
+          sudo install -d -o 10001 /srv/kairo-files
+          echo "FILES_DIR=/srv/kairo-files" >> deploy/standard/.env
           docker compose -f deploy/standard/compose.yaml -f deploy/monitoring/compose.yaml \
             up -d --scale worker=2
       - name: Start Swarm
@@ -111,15 +115,28 @@ jobs:
           --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
       - name: Chat and share a picture
         run: uv run --project apps/core python dev/check_setup.py "$URL"
-      - name: Check that Prometheus reads core's metrics
+      - name: Check that the files are in the folder
+        if: matrix.name == 'Standard'
+        run: sudo test -s /srv/kairo-files/kairo-storage-id -a -d /srv/kairo-files/blobs
+      - name: Check that metrics and traces of all services arrive
         if: matrix.name == 'Standard'
         run: |
+          fetch() { docker exec kairo-prometheus-1 wget -qO- "$1" || true; }
           for _ in $(seq 30); do
-            answer="$(docker exec kairo-prometheus-1 wget -qO- 'http://localhost:9090/api/v1/query?query=up')"
-            if echo "$answer" | grep -q '"1"\]'; then exit 0; fi
+            metrics="$(fetch 'http://localhost:9090/api/v1/query?query=target_info')"
+            traces="$(fetch 'http://jaeger:16686/api/services')"
+            # One trace that begins in core and goes on in a worker.
+            shared="$(fetch 'http://jaeger:16686/api/traces?service=kairo-worker&limit=1')"
+            missing=""
+            for service in kairo-core kairo-gateway kairo-worker; do
+              echo "$metrics" | grep -q "$service" || missing="$missing metrics:$service"
+              echo "$traces" | grep -q "$service" || missing="$missing traces:$service"
+            done
+            echo "$shared" | grep -q kairo-core || missing="$missing shared-trace"
+            if [ -z "$missing" ]; then exit 0; fi
             sleep 2
           done
-          echo "$answer"
+          echo "Missing:$missing"
           exit 1
 
       - name: Show how the Swarm services started

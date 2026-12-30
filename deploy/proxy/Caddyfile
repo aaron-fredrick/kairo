@@ -5,7 +5,7 @@
 	encode zstd gzip
 
 	# Only for Kairo's own services.
-	@internal path /internal /internal/* /metrics
+	@internal path /internal /internal/*
 	handle @internal {
 		respond 404
 	}
