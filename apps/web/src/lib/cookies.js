@@ -5,8 +5,12 @@ export function getCookie(name) {
   return null;
 }
 
-export function setCookie(name, value, days = 7) {
-  const d = new Date();
-  d.setTime(d.getTime() + days * 24 * 60 * 60 * 1000);
-  document.cookie = `${name}=${value};expires=${d.toUTCString()};path=/`;
+const WEEK_IN_SECONDS = 7 * 24 * 60 * 60;
+
+export function setCookie(name, value, maxAgeSeconds = WEEK_IN_SECONDS) {
+  document.cookie = `${name}=${value};max-age=${maxAgeSeconds};path=/;SameSite=Lax`;
+}
+
+export function deleteCookie(name) {
+  setCookie(name, '', 0);
 }
