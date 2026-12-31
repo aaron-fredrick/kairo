@@ -1,0 +1,68 @@
+# People with browsers use the Standard setup.
+name: End to end
+
+on:
+  workflow_call:
+    inputs:
+      browsers:
+        description: chromium, firefox or webkit, as a JSON list
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      KAIRO_CORE_IMAGE: kairo-core:test
+      KAIRO_GATEWAY_IMAGE: kairo-gateway:test
+      # Something on GitHub's computers sometimes uses port 443 already.
+      HTTP_PORT: 18080
+      HTTPS_PORT: 18443
+      URL: http://localhost:18080
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(inputs.browsers) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --project apps/core --locked --group e2e
+      - run: uv run --project apps/core playwright install --with-deps "$BROWSER"
+        env:
+          BROWSER: ${{ matrix.browser }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - run: for image in kairo-*.tar.gz; do docker load --input "$image"; done
+      - name: Start Standard
+        run: |
+          sh deploy/setup.sh standard
+          docker compose -f deploy/standard/compose.yaml up -d
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
+      - name: Run tests
+        run: |
+          KAIRO_ADMIN_PASSWORD="$(sed -n 's/^ADMIN_PASSWORD=//p' deploy/standard/.env)"
+          export KAIRO_ADMIN_PASSWORD
+          uv run --project apps/core pytest dev/tests/e2e --browser "$BROWSER" \
+            --tracing retain-on-failure --screenshot only-on-failure --output test-results
+        env:
+          BROWSER: ${{ matrix.browser }}
+          KAIRO_URL: ${{ env.URL }}
+      - name: Keep what the browser showed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-${{ matrix.browser }}
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Show the logs
+        if: failure()
+        run: docker compose -f deploy/standard/compose.yaml logs --tail 60

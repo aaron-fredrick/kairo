@@ -1,0 +1,59 @@
+# What must pass before a release: the same as for dev, and also failover, Swarm and every browser.
+# "CI passed" sums it up, and is the check that the branch rules ask for.
+name: Pull request to main
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call: # from release.yml
+  workflow_dispatch: # to run everything for any branch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  integration:
+    name: Integration
+    uses: ./.github/workflows/integration.yml
+    with:
+      suites: '["Protocol", "Workers", "Telemetry", "Failover"]'
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  images:
+    name: Images
+    uses: ./.github/workflows/images.yml
+
+  smoke:
+    name: Smoke
+    needs: images
+    uses: ./.github/workflows/smoke.yml
+    with:
+      setups: '["Solo", "Standard", "Swarm"]'
+
+  e2e:
+    name: End to end
+    needs: images
+    uses: ./.github/workflows/e2e.yml
+    with:
+      browsers: '["chromium", "firefox", "webkit"]'
+
+  passed:
+    name: CI passed
+    if: always()
+    needs: [checks, integration, images, smoke, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to have succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

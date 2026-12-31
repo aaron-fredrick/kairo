@@ -1,3 +1,4 @@
+# Core by itself, on SQLite and with a stand-in for Redis.
 name: Core
 
 on:
@@ -39,81 +40,28 @@ jobs:
         run: uv run pyright
 
   test:
-    name: Test (${{ matrix.database }})
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - database: SQLite
-            postgres_url: ""
-          - database: PostgreSQL
-            postgres_url: postgresql://postgres:postgres@localhost:5432/postgres
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          - { name: Unit tests, level: unit }
+          - { name: Component tests, level: component }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
       - name: Run tests
-        run: |
-          if [ -n "$POSTGRES_URL" ]; then export KAIRO_TEST_POSTGRES_URL="$POSTGRES_URL"; fi
-          uv run pytest --cov --cov-report=xml
+        run: uv run pytest "tests/$LEVEL" -n auto --dist loadgroup --cov --cov-report=xml
         env:
-          POSTGRES_URL: ${{ matrix.postgres_url }}
-          KAIRO_TEST_REDIS_URL: redis://localhost:6379/0
+          LEVEL: ${{ matrix.level }}
       - name: Report coverage
         if: ${{ !cancelled() }}
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: apps/core/coverage.xml
-          flags: core
+          flags: core-${{ matrix.level }}
           disable_search: true
-
-  image:
-    name: Build image
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -f apps/core/Dockerfile -t kairo-core .
-      - name: Start it and wait until it is ready
-        run: |
-          docker run -d --name kairo -p 8000:8000 \
-            -e JWT_SECRET="$(openssl rand -hex 32)" -e ADMIN_PASSWORD="$(openssl rand -hex 12)" \
-            kairo-core
-          if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
-            http://localhost:8000/health/ready; then
-            docker logs kairo
-            exit 1
-          fi
-          curl --fail --silent --output /dev/null http://localhost:8000/
-      - name: Look for known vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: kairo-core
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
