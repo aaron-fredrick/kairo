@@ -44,6 +44,7 @@
     isOpen = newState === 'open';
     // Its size is known only once the content is there.
     await tick();
+    if (!popup) return; // what was chosen removed the button, and this with it
     if (!isOpen) {
       popup.style.visibility = '';
       onclosed();
