@@ -1,22 +1,25 @@
-# Security Policy
+# Security
 
-## Supported Versions
+## Report a problem
 
-Please see the following table for information regarding which versions of Kairo are currently being supported with security updates.
+Please do not open a public issue for something that could be used against people's servers. Use
+[Report a vulnerability](https://github.com/aaron-fredrick/kairo/security/advisories/new) instead:
+only the maintainers can read it. You need a GitHub account.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+Say what someone could do, how to reproduce it, and which version or commit you used. Kairo is
+maintained by volunteers, so an answer can take a few days. Once a fix is released, we publish an
+advisory, and name you in it if you like.
 
-## Reporting a Vulnerability
+## Which version gets fixes
 
-We take the security of Kairo very seriously. If you discover a security vulnerability within Kairo, please send an e-mail to the maintainers rather than creating a public issue.
+Only the newest one: the `latest` images, built from `main`. [Update](deploy/README.md#update) says how
+to get it.
 
-1. **Do not open up a GitHub issue** if the bug is a security vulnerability in Kairo.
-2. Email your findings to `security@kairo.internal` (placeholder email).
-3. We will acknowledge receipt of your vulnerability report within 48 hours.
-4. We will provide an estimated timeline for the fix and keep you updated.
-5. Once the issue is resolved, we will publish a security advisory.
+## Running a server safely
 
-Thank you for helping keep Kairo and our users safe!
+- Use HTTPS when people connect over the internet. Without it, others on the way can read messages
+  and take over sessions.
+- Make the server invite-only in its settings before it is reachable from outside.
+- Keep the `.env` file and your [backups](deploy/backup.md) private. They hold the secrets and all
+  messages.
+- Messages are not end-to-end encrypted. Whoever runs the server can read them.

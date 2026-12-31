@@ -1,36 +1,25 @@
 # Contributing to Kairo
 
-First off, thank you for considering contributing to Kairo! It's people like you that make Kairo such a great tool.
+Reports, ideas and changes are welcome. Please be kind to each other.
 
-## Code of Conduct
+- **Something is broken:** open a [bug report](https://github.com/aaron-fredrick/kairo/issues/new/choose).
+- **A security problem:** report it [privately](SECURITY.md).
+- **An idea:** open a feature request before you build something large, so we can agree on it first.
+  The [plan](docs/plan/README.md) shows what is coming.
 
-By participating in this project, you are expected to uphold our Code of Conduct. Please be respectful and considerate of others.
+## Start here
 
-## How Can I Contribute?
+[Architecture](docs/architecture/README.md) explains the applications and the rules between them.
+[dev](dev/README.md) starts everything on your computer. Each application's README says how to work
+on it.
 
-### Reporting Bugs
+## Make a change
 
-This section guides you through submitting a bug report for Kairo. Following these guidelines helps maintainers and the community understand your report, reproduce the behavior, and find related reports.
-
-* Use the Bug Report issue template.
-* Explain the problem and include additional details to help maintainers reproduce the problem.
-* Include screenshots and animated GIFs in your pull request whenever possible.
-
-### Suggesting Enhancements
-
-This section guides you through submitting an enhancement suggestion for Kairo, including completely new features and minor improvements to existing functionality.
-
-* Use the Feature Request issue template.
-* Provide a clear and descriptive title for the issue.
-* Provide a step-by-step description of the suggested enhancement.
-
-### Pull Requests
-
-* Start a branch from `dev`, named after its purpose, such as `feat/voice` or `fix/upload-limit`.
-* Open the pull request into `dev`. Do not include issue numbers in the title.
-* Say what changes, how you tested it, and what you could not test.
-* Include screenshots when the interface changes.
-* Update the documentation in the same pull request.
+1. Start a branch from `dev`, named after its purpose, such as `feat/voice` or `fix/upload-limit`.
+2. Make the change, with a test and the documentation it affects.
+3. Run the [checks](#checks).
+4. Open a pull request into `dev`. Say what changes, how you tested it, and what you could not test.
+   Add screenshots when the interface changes.
 
 ## Branches
 
@@ -58,24 +47,25 @@ cd apps/gateway && cargo clippy --all-targets -- -D warnings && cargo test
 cd apps/web && npm run lint && npm run check && npm test
 ```
 
-## Styleguides
+## Code
 
-### Git Commit Messages
+The linters check the format. Beyond that:
 
-* Use the present tense ("Add feature" not "Added feature").
-* Use the imperative mood ("Move cursor to..." not "Moves cursor to...").
-* Limit the first line to 72 characters or less.
-* Reference issues and pull requests liberally after the first line.
+- **Core:** `router.py` handles HTTP, and `service.py` has the rules. A module uses another one's
+  tables only through its service.
+- **Gateway:** no `unwrap()` outside tests. A problem with one connection must not stop the others.
+- **Web:** follow the [design rules](docs/design/README.md). Every rule that protects something is in
+  core as well, because anyone can change what runs in their browser.
+- **Comments** give reasons that the code cannot show.
+- **Text for people** says what happened and what to do, in plain words.
 
-### Coding Guidelines
+## Commits
 
-#### Backend (Python / FastAPI)
-- We follow PEP 8 standards.
-- Use type hints (`typing` module).
-- Ensure all models inherit from the common SQLAlchemy `Base`.
-- Add docstrings to functions and classes.
+Start with the kind of change and what it touches, then say what it does, in at most 72 characters:
 
-#### Frontend (Svelte / JavaScript)
-- Use functional programming patterns where possible.
-- Organize components cleanly.
-- Keep CSS modular (component-scoped).
+```text
+fix(web): keep people signed in with several tabs open
+```
+
+The kinds are `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `ci` and `chore`. If the reason is not
+obvious, explain it below, after an empty line.
