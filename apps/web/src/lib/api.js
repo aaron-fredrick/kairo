@@ -2,6 +2,7 @@ import { deleteCookie, getCookie, setCookie } from './cookies.js';
 
 const TOKEN_COOKIE = 'kairo_token';
 const REFRESH_TOKEN_KEY = 'kairo_refresh_token';
+const OTHER_TAB_WAIT_MS = 2000;
 
 export class ApiError extends Error {
   /** @param {string} message text for people @param {number} status 0 if there was no answer */
@@ -53,9 +54,19 @@ async function renew() {
   } catch (error) {
     // Only a clear "no" ends the session; a server that is restarting must not cost an account.
     if (error.status !== 401) throw error;
+    if (await wasRenewedElsewhere(refreshToken)) return;
     forgetSession();
     throw new SessionEndedError();
   }
+}
+
+/** Without locks, another tab may have used the token first and still be saving the new one. */
+async function wasRenewedElsewhere(refreshToken) {
+  const isReplaced = () => localStorage.getItem(REFRESH_TOKEN_KEY) !== refreshToken;
+  if (!navigator.locks && !isReplaced()) {
+    await new Promise((resolve) => setTimeout(resolve, OTHER_TAB_WAIT_MS));
+  }
+  return hasSession() && isReplaced();
 }
 
 let pendingRenewal = null;
@@ -122,15 +133,38 @@ function describeDetail(detail) {
 }
 
 /**
- * Upload a file. Uses XHR, because fetch does not report progress.
+ * Upload a file, renewing the session first if it has expired.
  *
  * @param {File} file
  * @param {(percent: number) => void} onProgress
  * @returns {{ done: Promise<{ upload_id: string }>, cancel: () => void }}
  */
 export function uploadFile(file, onProgress) {
-  const xhr = new XMLHttpRequest();
-  const done = new Promise((resolve, reject) => {
+  const cancellation = new AbortController();
+  const { signal } = cancellation;
+  const upload = async () => {
+    // The cookie is gone once the token expires. Asking first saves sending a large file twice.
+    if (!getAccessToken()) await renewSession();
+    try {
+      return await sendFile(file, onProgress, signal);
+    } catch (error) {
+      if (error.status !== 401) throw error;
+    }
+    await renewSession();
+    return sendFile(file, onProgress, signal);
+  };
+  return { done: upload(), cancel: () => cancellation.abort() };
+}
+
+/** Uses XHR, because fetch does not report progress. */
+function sendFile(file, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    const interrupt = () => reject(new ApiError('The upload was interrupted', 0));
+    if (signal.aborted) {
+      interrupt();
+      return;
+    }
+    const xhr = new XMLHttpRequest();
     const form = new FormData();
     form.append('file', file);
     xhr.open('POST', '/api/data/upload/file');
@@ -141,10 +175,11 @@ export function uploadFile(file, onProgress) {
       if (xhr.status < 300) resolve(body);
       else reject(new ApiError(body?.detail ?? 'The upload failed', xhr.status));
     };
-    xhr.onerror = () => reject(new ApiError('The upload was interrupted', 0));
+    xhr.onerror = interrupt;
+    xhr.onabort = interrupt;
+    signal.addEventListener('abort', () => xhr.abort());
     xhr.send(form);
   });
-  return { done, cancel: () => xhr.abort() };
 }
 
 function parseJson(text) {
