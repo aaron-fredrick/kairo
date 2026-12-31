@@ -131,6 +131,16 @@ jobs:
         run: |
           docker exec server-1 docker stack ps kairo --no-trunc \
             --format '{{.Name}} | {{.Node}} | {{.CurrentState}} | {{.Error}}'
+      - name: Show the pictures that wait for a preview
+        if: failure()
+        run: |
+          docker exec -i server-1 sh << 'EOF'
+          redis="docker exec $(docker ps -q -f name=kairo_redis) redis-cli"
+          $redis time
+          $redis xinfo groups jobs:previews
+          $redis xinfo consumers jobs:previews workers
+          $redis xpending jobs:previews workers - + 10
+          EOF
       - name: Show the logs
         if: failure()
         run: |

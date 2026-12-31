@@ -72,7 +72,7 @@ cannot take part. The first one keeps the database and the files, and visitors c
 
 | Port | For |
 | --- | --- |
-| 2377 TCP | Managing the Swarm, on the first server only |
+| 2377 TCP | Managing the Swarm. Needed on the first server, and on every other manager if you add some. |
 | 7946 TCP and UDP | Finding each other |
 | 4789 UDP | Everything Kairo's services send each other |
 
@@ -92,12 +92,13 @@ one then lists them all.
 **3. Start Kairo.** On the first server, in this repository:
 
 ```shell
-docker node update --label-add kairo.data=true $(docker node ls -q -f role=manager)
+docker node update --label-add kairo.data=true <first server>
 sh deploy/swarm/create-secrets.sh
 docker stack deploy -c deploy/swarm/stack.yaml kairo
 ```
 
-The second command shows the password for `admin` once. Core restarts until the `migrate` job has
+`docker node ls` shows the servers' names. Give only one of them this label, because the database and
+the files exist only there. The second command shows the password for `admin` once. Core restarts until the `migrate` job has
 prepared the database, which is normal on the first start. `docker service ls` shows when every copy
 runs, and `docker stack ps kairo` on which server.
 
