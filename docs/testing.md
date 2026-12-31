@@ -24,7 +24,8 @@ no message may be lost or doubled.
 | Unit and component | yes | yes | yes |
 | Integration | | yes | yes, with failover |
 | Images: build, scan for vulnerabilities | | yes | yes |
-| Smoke | | Solo, Standard | Solo, Standard, Swarm |
+| Smoke | | Solo, Standard | Solo, Standard |
+| Swarm: three servers, one is unplugged during a chat | | yes | yes |
 | End to end | | Chromium | Chromium, Firefox, WebKit |
 | [Security](../.github/workflows/security.yml) | | yes | yes, and every Monday |
 | Workflow | [branch.yml](../.github/workflows/branch.yml) | [pull-request-dev.yml](../.github/workflows/pull-request-dev.yml) | [pull-request-main.yml](../.github/workflows/pull-request-main.yml), [release.yml](../.github/workflows/release.yml) |

@@ -4,11 +4,6 @@ name: Smoke
 
 on:
   workflow_call:
-    inputs:
-      setups:
-        description: Setups in deploy to install, as a JSON list of names
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -28,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        setup: ${{ fromJSON(inputs.setups) }}
+        setup: [Solo, Standard]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -53,13 +48,6 @@ jobs:
           echo "FILES_DIR=/srv/kairo-files" >> deploy/standard/.env
           docker compose -f deploy/standard/compose.yaml -f deploy/monitoring/compose.yaml \
             up -d --scale worker=2
-      - name: Start Swarm
-        if: matrix.setup == 'Swarm'
-        run: |
-          docker swarm init --advertise-addr 127.0.0.1
-          docker node update --label-add kairo.data=true "$(docker node ls -q)"
-          sh deploy/swarm/create-secrets.sh > /dev/null
-          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
 
       - name: Wait until it is ready
         run: >-
@@ -127,15 +115,11 @@ jobs:
           docker compose -f deploy/standard/compose.yaml run --rm --no-deps --user root -v "$PWD/backup:/backup" --entrypoint tar core -C /data -xf /backup/files.tar
           docker compose -f deploy/standard/compose.yaml up -d
       - name: Look for the message and the picture
-        if: matrix.setup != 'Swarm'
         run: |
           curl --fail --silent --show-error --output /dev/null \
             --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
           uv run --project apps/core python dev/check_setup.py "$URL" --restored
 
-      - name: Show how the Swarm services started
-        if: always() && matrix.setup == 'Swarm'
-        run: docker stack ps kairo --no-trunc --format '{{.Name}} | {{.CurrentState}} | {{.Error}}'
       - name: Show the logs
         if: failure()
         run: |

@@ -36,8 +36,11 @@ jobs:
     name: Smoke
     needs: images
     uses: ./.github/workflows/smoke.yml
-    with:
-      setups: '["Solo", "Standard"]'
+
+  swarm:
+    name: Swarm
+    needs: images
+    uses: ./.github/workflows/swarm.yml
 
   e2e:
     name: End to end
@@ -49,7 +52,7 @@ jobs:
   passed:
     name: CI passed
     if: always()
-    needs: [checks, integration, images, smoke, e2e]
+    needs: [checks, integration, images, smoke, swarm, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to have succeeded
