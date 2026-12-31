@@ -8,8 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kairo_core.errors import ConflictError, InvalidRequestError, NotFoundError
-from kairo_core.infra.database import MAX_ID
+from kairo_core.infra.database import MAX_ID, lock_until_commit
 from kairo_core.infra.events import EventBus, publish_server_changed
+from kairo_core.infra.storage import FileStorage
+from kairo_core.infra.storage_identity import label_storage, read_storage_id, require_storage
+from kairo_core.modules.audit.models import Action
+from kairo_core.modules.audit.service import AuditService
 from kairo_core.modules.auth.models import User
 from kairo_core.modules.guild.member import Member
 from kairo_core.modules.guild.models import (
@@ -49,9 +53,10 @@ class CategoryLayout:
 class GuildService:
     """Settings, channels and membership. The only place that decides who may see a channel."""
 
-    def __init__(self, db: AsyncSession, events: EventBus) -> None:
+    def __init__(self, db: AsyncSession, events: EventBus, audit: AuditService) -> None:
         self._db = db
         self._events = events
+        self._audit = audit
 
     # -- Members ---------------------------------------------------------------------------------
 
@@ -108,7 +113,7 @@ class GuildService:
         last = await self._db.scalar(select(func.max(Room.position)))
         room = Room(position=0 if last is None else last + 1)
         self._db.add(room)
-        await self._save_details(room, details)
+        await self._save_details(user, room, details, Action.CHANNEL_CREATED)
         logger.info("room_created", room_id=room.id, created_by=user.id)
         return room
 
@@ -116,13 +121,14 @@ class GuildService:
         member = await self._require(user, Permission.MANAGE_CHANNELS)
         room = await self.require_visible_room(user, room_id)
         await self._check_details(member, details)
-        await self._save_details(room, details)
+        await self._save_details(user, room, details, Action.CHANNEL_UPDATED)
         return room
 
     async def delete_room(self, user: User, room_id: int) -> None:
         await self._require(user, Permission.MANAGE_CHANNELS)
         room = await self.require_visible_room(user, room_id)
         await self._db.delete(room)
+        self._audit.record(Action.CHANNEL_DELETED, user.id, detail=room.name)
         await self._commit()
         logger.info("room_deleted", room_id=room_id, deleted_by=user.id)
 
@@ -136,7 +142,9 @@ class GuildService:
         if not member.is_administrator and not details.role_ids & member.role_ids:
             raise InvalidRequestError("Choose at least one of your own roles, or you lose access")
 
-    async def _save_details(self, room: Room, details: RoomDetails) -> None:
+    async def _save_details(
+        self, user: User, room: Room, details: RoomDetails, action: Action
+    ) -> None:
         room.name = details.name
         room.description = details.description
         room.category_id = details.category_id
@@ -149,6 +157,7 @@ class GuildService:
         await self._db.execute(delete(RoomRole).where(RoomRole.room_id == room.id))
         if details.is_private:
             self._db.add_all(RoomRole(room_id=room.id, role_id=role) for role in details.role_ids)
+        self._audit.record(action, user.id, detail=room.name)
         await self._commit()
 
     # -- Categories ------------------------------------------------------------------------------
@@ -161,6 +170,7 @@ class GuildService:
         last = await self._db.scalar(select(func.max(Category.position)))
         category = Category(name=name, position=0 if last is None else last + 1)
         self._db.add(category)
+        self._audit.record(Action.CATEGORY_CREATED, user.id, detail=name)
         await self._commit()
         return category
 
@@ -168,13 +178,16 @@ class GuildService:
         await self._require(user, Permission.MANAGE_CHANNELS)
         category = await self._require_category(category_id)
         category.name = name
+        self._audit.record(Action.CATEGORY_UPDATED, user.id, detail=name)
         await self._commit()
         return category
 
     async def delete_category(self, user: User, category_id: int) -> None:
         """Remove a category. Its channels stay, outside any category."""
         await self._require(user, Permission.MANAGE_CHANNELS)
-        await self._db.delete(await self._require_category(category_id))
+        category = await self._require_category(category_id)
+        await self._db.delete(category)
+        self._audit.record(Action.CATEGORY_DELETED, user.id, detail=category.name)
         await self._commit()
 
     async def arrange(self, user: User, layout: list[CategoryLayout]) -> None:
@@ -216,6 +229,7 @@ class GuildService:
         settings.name = name
         settings.join_policy = join_policy
         settings.allow_guests = allow_guests
+        self._audit.record(Action.SETTINGS_CHANGED, user.id)
         await self._commit()
         return settings
 
@@ -243,6 +257,27 @@ class GuildService:
             self._db.add(staff)
             await self._db.flush()
             self._db.add(RoomRole(room_id=staff.id, role_id=moderators.id))
+        await self._db.commit()
+
+    async def check_storage(self, storage: FileStorage) -> str:
+        """Return the ID of the server's file storage; raise if this is a different one."""
+        # Copies of core that start together must agree on one ID.
+        await lock_until_commit(self._db, "storage")
+        settings = await self.get_settings()
+        await self._db.refresh(settings)
+        if settings.storage_id is None:
+            settings.storage_id = await read_storage_id(storage) or await label_storage(storage)
+        else:
+            await require_storage(storage, settings.storage_id)
+        await self._db.commit()
+        return settings.storage_id
+
+    async def accept_storage(self, storage: FileStorage) -> None:
+        """Make this the server's file storage, after its files were moved."""
+        settings = await self.get_settings()
+        settings.storage_id = await read_storage_id(storage) or await label_storage(
+            storage, settings.storage_id
+        )
         await self._db.commit()
 
     async def _require(self, user: User, permission: Permission) -> Member:

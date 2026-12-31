@@ -28,6 +28,7 @@ uv run --project apps/core pytest dev/tests
 | `test_protocol.py` | Core and the gateway both follow the [event protocol](../docs/architecture/protocol.md) |
 | `test_failover.py` | Six people chat while a copy of the gateway, core or Redis is stopped or killed. Everyone must end up with every message exactly once. |
 | `test_workers.py` | Someone shares pictures while a worker is stopped or killed. Every picture must get its previews. |
+| `test_telemetry.py` | One message is one trace through the gateway, core and the worker, in the [format](../docs/architecture/telemetry.md) all services share. A worker with the wrong folder refuses to work. |
 
 Tests with two copies of core need PostgreSQL and are skipped without it. Set
 `KAIRO_TEST_POSTGRES_URL` to a server where databases may be created, and `KAIRO_TEST_REDIS_URL` to

@@ -20,7 +20,7 @@ WAIT_SECONDS = 60
 async def main(url: str) -> None:
     async with asyncio.timeout(WAIT_SECONDS), httpx.AsyncClient(base_url=url, timeout=10) as http:
         assert "<html" in (await http.get("/")).text, "the web app is missing"
-        for path in ("/internal/authorize", "/internal/previews/1", "/metrics"):
+        for path in ("/internal/authorize", "/internal/previews/1", "/internal/storage"):
             answer = await http.get(path)
             assert answer.status_code == 404, f"{path} can be reached from outside"
 

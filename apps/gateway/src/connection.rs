@@ -28,13 +28,14 @@ use tokio_stream::{
     StreamMap,
     wrappers::{BroadcastStream, errors::BroadcastStreamRecvError},
 };
-use tracing::{debug, warn};
+use tracing::{Instrument, debug, info_span, warn};
 use uuid::Uuid;
 
 use crate::{
     Gateway,
     core_client::{CoreError, Member},
     events::Events,
+    telemetry::CountedConnection,
 };
 
 const USERS_CHANNEL: &str = "users:events";
@@ -135,6 +136,7 @@ impl LiveConnection {
             users,
             rooms,
         } = self;
+        let _counted = CountedConnection::start();
         session.renew_presence().await;
         session.announce(true).await;
 
@@ -216,7 +218,11 @@ impl Session {
                 }
                 Ok(None)
             }
-            Some("send_message") => self.send_message(room_id, &body).await,
+            // Each message is a trace of its own.
+            Some("send_message") => {
+                let span = info_span!("send_message", otel.kind = "server");
+                self.send_message(room_id, &body).instrument(span).await
+            }
             _ => {
                 let nonce = body.get("nonce").cloned();
                 Ok(Some(error_event("Unknown event", nonce, false)))

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import structlog
+from opentelemetry import metrics
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kairo_core.errors import ForbiddenError, InvalidRequestError, NotFoundError
 from kairo_core.infra.database import MAX_ID
 from kairo_core.infra.events import EventBus, room_channel
+from kairo_core.modules.audit.models import Action
+from kairo_core.modules.audit.service import AuditService
 from kairo_core.modules.auth.models import User
 from kairo_core.modules.auth.service import AuthService
 from kairo_core.modules.guild.member import Member
@@ -28,6 +31,10 @@ from kairo_core.modules.message.schemas import (
 )
 
 logger = structlog.get_logger(__name__)
+
+_messages_sent = metrics.get_meter(__name__).create_counter(
+    "kairo.messages.sent", unit="{message}", description="Messages saved in channels."
+)
 
 _SEARCH_RESULTS = 25
 _MAX_DIFFERENT_REACTIONS = 20
@@ -56,6 +63,7 @@ class MessageCollaborators:
     media: MediaService
     events: EventBus
     previews: PreviewQueue
+    audit: AuditService
 
 
 @dataclass(frozen=True)
@@ -73,6 +81,7 @@ class MessageService:
         self._media = collaborators.media
         self._events = collaborators.events
         self._previews = collaborators.previews
+        self._audit = collaborators.audit
 
     async def announce_previews(self, attachment: Attachment) -> None:
         room_id = await self.get_room_id(attachment.message_id)
@@ -181,6 +190,7 @@ class MessageService:
 
         # Saved before anyone is told, so an announced message can always be fetched again.
         await self._db.commit()
+        _messages_sent.add(1)
         await self._announce(response)
         return SentMessage(response, is_new=True)
 
@@ -231,6 +241,10 @@ class MessageService:
         if message.sender_id != user.id:
             member.require(Permission.MANAGE_MESSAGES)
             logger.info("message_deleted", message_id=message_id, deleted_by=user.id)
+            room = await self._guild.require_visible_room(user, room_id)
+            self._audit.record(
+                Action.MESSAGE_REMOVED, user.id, target_id=message.sender_id, detail=room.name
+            )
         await self._db.delete(message)
         await self._db.commit()
         await self._events.publish(
@@ -350,6 +364,20 @@ class MessageService:
         except NotFoundError as error:
             raise NotFoundError("File not found") from error
         return attachment
+
+    async def count(self, since: datetime | None = None) -> int:
+        query = select(func.count()).select_from(Message)
+        if since is not None:
+            query = query.where(Message.created_at >= since)
+        return await self._db.scalar(query) or 0
+
+    async def count_by_sender(self, user_ids: list[int]) -> dict[int, int]:
+        rows = await self._db.execute(
+            select(Message.sender_id, func.count())
+            .where(Message.sender_id.in_(user_ids))
+            .group_by(Message.sender_id)
+        )
+        return {sender_id: count for sender_id, count in rows}
 
     async def get_room_id(self, message_id: int) -> int | None:
         return await self._db.scalar(select(Message.room_id).where(Message.id == message_id))

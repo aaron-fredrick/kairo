@@ -18,7 +18,8 @@ services:
     ports:
       - "${HTTP_PORT:-8000}:8000"
     volumes:
-      - data:/data
+      # A Docker volume, or a folder on this computer.
+      - ${DATA_DIR:-data}:/data
 
 volumes:
   data:

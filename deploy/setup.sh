@@ -25,6 +25,8 @@ umask 077
     echo "POSTGRES_PASSWORD=$(random 24)"
     echo "# Your domain name, for HTTPS. Leave it out on a home network."
     echo "# KAIRO_ADDRESS=chat.example.org"
+    echo "# A folder for people's files, such as a mounted NAS, instead of a Docker volume."
+    echo "# FILES_DIR=/mnt/nas/kairo"
   fi
 } >"$file"
 

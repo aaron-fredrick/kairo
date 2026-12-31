@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kairo_core.config import Settings
 from kairo_core.errors import ForbiddenError, NotFoundError, UnauthorizedError
 from kairo_core.infra.events import EventBus, publish_server_changed
+from kairo_core.modules.audit.models import Action
+from kairo_core.modules.audit.service import AuditService
 from kairo_core.modules.auth.models import AccountStatus, User
 from kairo_core.modules.auth.service import AuthService, SignedIn
 from kairo_core.modules.guild.member import Member
@@ -37,12 +39,14 @@ class MembershipService:
         events: EventBus,
         auth: AuthService,
         guild: GuildService,
+        audit: AuditService,
     ) -> None:
         self._db = db
         self._settings = settings
         self._events = events
         self._auth = auth
         self._guild = guild
+        self._audit = audit
 
     # -- Joining ---------------------------------------------------------------------------------
 
@@ -50,11 +54,12 @@ class MembershipService:
         if not (await self._guild.get_settings()).allow_guests:
             raise ForbiddenError("This server does not accept guests, please create an account")
         await self._admit(admission)
-        return await self._auth.sign_in(await self._auth.create_guest())
+        return await self._auth.sign_in(await self._auth.create_guest(), Action.JOINED)
 
     async def register(self, username: str, password: str, admission: Admission) -> SignedIn:
         await self._admit(admission)
-        signed_in = await self._auth.sign_in(await self._auth.create_account(username, password))
+        user = await self._auth.create_account(username, password)
+        signed_in = await self._auth.sign_in(user, Action.ACCOUNT_CREATED)
         await publish_server_changed(self._events)
         return signed_in
 
@@ -108,6 +113,7 @@ class MembershipService:
             uses=0,
         )
         self._db.add(invite)
+        self._audit.record(Action.INVITE_CREATED, user.id)
         await self._db.commit()
         logger.info("invite_created", created_by=user.id)
         return invite
@@ -127,6 +133,7 @@ class MembershipService:
         if invite is None or not (is_own or member.can(Permission.MANAGE_SERVER)):
             raise NotFoundError("Invite not found")
         await self._db.delete(invite)
+        self._audit.record(Action.INVITE_DELETED, user.id, target_id=invite.created_by)
         await self._db.commit()
 
     async def is_valid_invite(self, code: str) -> bool:
@@ -137,6 +144,7 @@ class MembershipService:
 
     async def kick(self, user: User, member_id: int) -> None:
         target = await self._require_target(user, member_id, Permission.KICK_MEMBERS)
+        self._audit.record(Action.MEMBER_KICKED, user.id, target_id=member_id)
         await self._remove(target, AccountStatus.REMOVED)
         logger.info("member_kicked", user_id=member_id, kicked_by=user.id)
 
@@ -145,6 +153,7 @@ class MembershipService:
         target.ban_reason = reason
         # The invites a banned person made would let them straight back in.
         await self._db.execute(delete(Invite).where(Invite.created_by == member_id))
+        self._audit.record(Action.MEMBER_BANNED, user.id, target_id=member_id, detail=reason)
         await self._remove(target, AccountStatus.BANNED)
         logger.info("member_banned", user_id=member_id, banned_by=user.id)
 
@@ -155,6 +164,7 @@ class MembershipService:
             raise NotFoundError("This person is not banned")
         banned[member_id].status = AccountStatus.REMOVED
         banned[member_id].ban_reason = None
+        self._audit.record(Action.MEMBER_UNBANNED, user.id, target_id=member_id)
         await self._db.commit()
         logger.info("member_unbanned", user_id=member_id, unbanned_by=user.id)
 
@@ -165,6 +175,7 @@ class MembershipService:
     async def reset_password(self, user: User, member_id: int) -> str:
         """Give someone who forgot it a new password, and return it."""
         target = await self._require_target(user, member_id, Permission.ADMINISTRATOR)
+        self._audit.record(Action.PASSWORD_RESET, user.id, target_id=member_id)
         password = await self._auth.reset_password(target)
         await publish_server_changed(self._events, user_id=member_id)
         logger.info("password_reset", user_id=member_id, reset_by=user.id)

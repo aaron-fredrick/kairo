@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kairo_core.errors import ForbiddenError, InvalidRequestError, NotFoundError
 from kairo_core.infra.events import EventBus, publish_server_changed
+from kairo_core.modules.audit.models import Action
+from kairo_core.modules.audit.service import AuditService
 from kairo_core.modules.auth.models import User
 from kairo_core.modules.auth.service import AuthService
 from kairo_core.modules.guild.member import Member
@@ -27,12 +29,18 @@ class RoleService:
     """Roles and who has them. Nobody can hand out more than they have themselves."""
 
     def __init__(
-        self, db: AsyncSession, events: EventBus, auth: AuthService, guild: GuildService
+        self,
+        db: AsyncSession,
+        events: EventBus,
+        auth: AuthService,
+        guild: GuildService,
+        audit: AuditService,
     ) -> None:
         self._db = db
         self._events = events
         self._auth = auth
         self._guild = guild
+        self._audit = audit
 
     async def create(self, user: User, details: RoleDetails) -> Role:
         """Add a role, below all others except the default one."""
@@ -47,6 +55,7 @@ class RoleService:
         role = Role(name=details.name, color=details.color, position=1)
         role.permissions = sorted(details.permissions)
         self._db.add(role)
+        self._audit.record(Action.ROLE_CREATED, user.id, detail=role.name)
         await self._commit()
         logger.info("role_created", role_id=role.id, created_by=user.id)
         return role
@@ -58,6 +67,7 @@ class RoleService:
         role.name = details.name
         role.color = details.color
         role.permissions = sorted(details.permissions)
+        self._audit.record(Action.ROLE_UPDATED, user.id, detail=role.name)
         await self._commit()
         logger.info("role_updated", role_id=role.id, updated_by=user.id)
         return role
@@ -67,6 +77,7 @@ class RoleService:
         if role.is_default:
             raise InvalidRequestError("Everyone has this role, so it cannot be deleted")
         await self._db.delete(role)
+        self._audit.record(Action.ROLE_DELETED, user.id, detail=role.name)
         await self._commit()
         logger.info("role_deleted", role_id=role_id, deleted_by=user.id)
 
@@ -81,6 +92,7 @@ class RoleService:
             if role.position != position and max(role.position, position) >= actor.rank:
                 raise ForbiddenError("You can only move roles below your own")
             role.position = position
+        self._audit.record(Action.ROLES_ARRANGED, user.id)
         await self._commit()
 
     async def set_member_roles(self, user: User, member_id: int, role_ids: set[int]) -> None:
@@ -98,6 +110,13 @@ class RoleService:
                 raise InvalidRequestError("Everyone has this role already")
         await self._db.execute(delete(MemberRole).where(MemberRole.user_id == member_id))
         self._db.add_all(MemberRole(user_id=member_id, role_id=role_id) for role_id in role_ids)
+        names = [role.name for role in await self._guild.list_roles() if role.id in role_ids]
+        self._audit.record(
+            Action.MEMBER_ROLES_SET,
+            user.id,
+            target_id=member_id,
+            detail=", ".join(names) or "no roles",
+        )
         await self._commit()
         logger.info("member_roles_set", user_id=member_id, set_by=user.id)
 

@@ -33,6 +33,9 @@ Core makes previews itself unless `EXTERNAL_WORKER=true`. Then start any number 
 core, and the same files: a shared `DATA_DIR` or the same S3 settings. If one stops in the middle of
 a job, another finishes it.
 
+Core marks its storage with an ID. A worker, or core itself, that finds other files than expected
+does not start. After moving the files without the marker, run `python -m kairo_core accept-storage`.
+
 ## With the gateway
 
 Core holds live connections itself unless you add the [gateway](../gateway/README.md). Then set the
@@ -59,6 +62,12 @@ for Redis; the database it names is emptied.
 
 A single server updates its database when it starts. In a cluster, run
 `python -m kairo_core migrate` once before starting the new version.
+
+## Logs, traces and metrics
+
+Core writes a line for what matters and follows each request with a trace ID.
+[Telemetry](../../docs/architecture/telemetry.md) describes the format, what is measured, how to send it
+somewhere, and what must never be in it.
 
 ## Health
 

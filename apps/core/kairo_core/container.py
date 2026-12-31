@@ -14,6 +14,8 @@ from kairo_core.infra.database import Database
 from kairo_core.infra.events import EventBus, LocalEventBus, RedisEventBus
 from kairo_core.infra.rate_limit import LocalRateLimiter, RateLimiter, RedisRateLimiter
 from kairo_core.infra.storage import FileStorage, open_storage
+from kairo_core.modules.admin.service import AdminService
+from kairo_core.modules.audit.service import AuditService
 from kairo_core.modules.auth.service import AuthService
 from kairo_core.modules.auth.tokens import AccessTokens
 from kairo_core.modules.guild.membership import MembershipService
@@ -27,6 +29,7 @@ from kairo_core.modules.media.preview_queue import (
 from kairo_core.modules.media.service import MediaService
 from kairo_core.modules.message.service import MessageCollaborators, MessageService
 from kairo_core.modules.realtime.presence import LocalPresence, Presence, RedisPresence
+from kairo_core.observability.telemetry import trace_queries
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,8 @@ class Services:
     members: MembershipService
     media: MediaService
     messages: MessageService
+    audit: AuditService
+    admin: AdminService
 
 
 class Container:
@@ -49,6 +54,8 @@ class Container:
         self.database = database
         self.storage = storage
         self.redis = redis
+        # Known once the storage was checked, before the first request.
+        self.storage_id = ""
         self.events: EventBus = RedisEventBus(redis) if redis else LocalEventBus()
         self.presence: Presence = RedisPresence(redis) if redis else LocalPresence()
         self.rate_limiter: RateLimiter = RedisRateLimiter(redis) if redis else LocalRateLimiter()
@@ -67,6 +74,7 @@ class Container:
     @classmethod
     async def open(cls, settings: Settings) -> Self:
         database = Database(settings.database_url.get_secret_value())
+        trace_queries(database.engine.sync_engine)
         redis = None
         try:
             if settings.should_auto_migrate:
@@ -89,8 +97,9 @@ class Container:
         await self.database.close()
 
     def build_services(self, db: AsyncSession) -> Services:
-        auth = AuthService(db, self.settings, self._tokens)
-        guild = GuildService(db, self.events)
+        audit = AuditService(db)
+        auth = AuthService(db, self.settings, self._tokens, audit)
+        guild = GuildService(db, self.events, audit)
         media = MediaService(db, self.storage)
         collaborators = MessageCollaborators(
             auth=auth,
@@ -98,14 +107,18 @@ class Container:
             media=media,
             events=self.events,
             previews=self.previews,
+            audit=audit,
         )
+        messages = MessageService(db, collaborators)
         return Services(
             auth=auth,
             guild=guild,
-            roles=RoleService(db, self.events, auth, guild),
-            members=MembershipService(db, self.settings, self.events, auth, guild),
+            roles=RoleService(db, self.events, auth, guild, audit),
+            members=MembershipService(db, self.settings, self.events, auth, guild, audit),
             media=media,
-            messages=MessageService(db, collaborators),
+            messages=messages,
+            audit=audit,
+            admin=AdminService(auth, guild, media, messages, audit),
         )
 
     @asynccontextmanager

@@ -3,13 +3,18 @@
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 
-from kairo_core.dependencies import MediaServiceDep, MessageServiceDep, require_internal_secret
+from kairo_core.dependencies import (
+    ContainerDep,
+    MediaServiceDep,
+    MessageServiceDep,
+    require_internal_secret,
+)
 from kairo_core.errors import NotFoundError
 from kairo_core.modules.media.models import Attachment
 from kairo_core.modules.media.service import MediaService
 
 router = APIRouter(
-    prefix="/internal/previews",
+    prefix="/internal",
     dependencies=[Depends(require_internal_secret)],
     include_in_schema=False,
 )
@@ -22,7 +27,16 @@ class PreviewTask(BaseModel):
     is_ready: bool
 
 
-@router.get("/{attachment_id}")
+class StorageResponse(BaseModel):
+    storage_id: str
+
+
+@router.get("/storage")
+async def get_storage(container: ContainerDep) -> StorageResponse:
+    return StorageResponse(storage_id=container.storage_id)
+
+
+@router.get("/previews/{attachment_id}")
 async def get_preview_task(attachment_id: int, media: MediaServiceDep) -> PreviewTask:
     attachment = await _require_attachment(media, attachment_id)
     return PreviewTask(
@@ -33,7 +47,7 @@ async def get_preview_task(attachment_id: int, media: MediaServiceDep) -> Previe
     )
 
 
-@router.post("/{attachment_id}/ready", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/previews/{attachment_id}/ready", status_code=status.HTTP_204_NO_CONTENT)
 async def report_previews_ready(
     attachment_id: int, media: MediaServiceDep, messages: MessageServiceDep
 ) -> None:

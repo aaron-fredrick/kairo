@@ -65,6 +65,7 @@ app works against core.
 - [x] Edit, delete and react to messages; typing indicators; unread markers; search
 - [x] Interface rebuilt on [shared design rules](../design/README.md), usable by keyboard and on a phone
 - [x] One live connection for all channels
+- [x] Dashboard for administrators: who is online, the server at a glance, who did what
 - [ ] Try it with a real group, on real phones
 - [ ] Direct messages in the interface: they exist in the API
 
@@ -76,7 +77,9 @@ app works against core.
 - [ ] Kubernetes manifests
 - [ ] Installation without containers on Windows, macOS and Linux
 - [x] Separate worker for previews, in any number of copies
-- [x] Optional monitoring with Prometheus and Grafana
+- [x] One standard for [logs, traces and metrics](../architecture/telemetry.md) in every service
+- [x] Optional monitoring with Prometheus, Jaeger and Grafana
+- [x] Files in a local folder, on a NAS or in S3, with a check that all services use the same
 - [ ] Push notifications
 - [ ] Guides: load balancing, HTTPS, access from the internet, your own PostgreSQL, Redis or
       storage, backup and restore, moving from Solo to Standard

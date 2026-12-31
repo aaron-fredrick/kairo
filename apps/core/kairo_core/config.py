@@ -54,7 +54,8 @@ class StorageSettings(BaseSettings):
     s3_secret_key: SecretStr | None = None
 
     log_level: str = "INFO"
-    log_json: bool = False
+    # Unset: readable lines in a terminal, otherwise JSON.
+    log_json: bool | None = None
 
     @model_validator(mode="after")
     def _check_storage(self) -> Self:
@@ -118,8 +119,8 @@ class Settings(StorageSettings):
     # Folder holding a built web app; when set, core serves the UI itself.
     web_dir: Path | None = None
 
-    metrics_enabled: bool = False
-    otel_enabled: bool = False
+    # How long administrators can see who did what.
+    audit_days: int = Field(default=90, ge=1)
 
     _strong_secrets = field_validator("jwt_secret", "internal_secret")(_require_strong_secret)
 
@@ -146,8 +147,6 @@ class Settings(StorageSettings):
                 problems.append("DATABASE_URL must point to PostgreSQL")
             if self.redis_url is None:
                 problems.append("REDIS_URL is required")
-            if self.storage_backend is not StorageBackend.S3:
-                problems.append("STORAGE_BACKEND must be s3 so every copy sees the same files")
         if self.internal_secret and self.redis_url is None:
             raise ValueError(
                 "INTERNAL_SECRET is for the gateway and the worker, which need REDIS_URL"

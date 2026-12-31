@@ -4,3 +4,6 @@ datasources:
     type: prometheus
     url: http://prometheus:9090
     isDefault: true
+  - name: Jaeger
+    type: jaeger
+    url: http://jaeger:16686

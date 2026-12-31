@@ -4,6 +4,7 @@
 #   sh deploy/setup.sh standard      (Windows: pwsh deploy/setup.ps1 standard)
 #   docker compose -f deploy/standard/compose.yaml up -d
 #
+# Files are kept in a Docker volume, or in the folder named by FILES_DIR.
 # More workers or gateways:  … up -d --scale worker=3 --scale gateway=2
 
 name: kairo
@@ -12,7 +13,7 @@ x-core: &core
   image: ${KAIRO_CORE_IMAGE:-ghcr.io/aaron-fredrick/kairo-core:latest}
   restart: unless-stopped
   volumes:
-    - files:/data
+    - ${FILES_DIR:-files}:/data
 
 services:
   proxy:

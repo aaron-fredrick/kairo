@@ -16,7 +16,7 @@ flowchart TB
         gateway["<b>gateway</b><br/>[Rust, optional]<br/>Live connections, presence"]
         worker["<b>worker</b><br/>[Python, optional]<br/>Previews"]
         db[("<b>Database</b><br/>[SQLite or PostgreSQL]")]
-        files[("<b>File storage</b><br/>[Local folder or S3]")]
+        files[("<b>File storage</b><br/>[Folder, NAS or S3]")]
         redis[("<b>Redis</b><br/>[With the gateway, the worker or several cores]<br/>Events, presence, jobs")]
     end
 
@@ -92,4 +92,5 @@ flowchart TB
 ```
 
 Dashed: planned. Only core reaches the database. Core, the gateway and the worker can each run as
-several copies.
+several copies. All three can send traces and metrics to a monitoring system, which is left out here;
+see [Telemetry](../telemetry.md).

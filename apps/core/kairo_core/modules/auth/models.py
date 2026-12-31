@@ -38,6 +38,8 @@ class User(Base, TimestampMixin):
         _STATUS_TYPE, default=AccountStatus.ACTIVE, server_default=AccountStatus.ACTIVE.value
     )
     ban_reason: Mapped[str | None] = mapped_column(String(200))
+    # Kept to within a quarter of an hour, because apps renew their session that often.
+    last_seen_at: Mapped[datetime | None] = mapped_column(UtcDateTime, index=True)
 
 
 class Session(Base, TimestampMixin):

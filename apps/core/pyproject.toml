@@ -14,9 +14,10 @@ dependencies = [
     "boto3>=1.43,<2",
     "fastapi>=0.136,<1",
     "httpx>=0.28,<1",
+    "opentelemetry-exporter-otlp-proto-http>=1.42,<2",
+    "opentelemetry-sdk>=1.42,<2",
     "pdf2image>=1.17,<2",
     "pillow>=13,<14",
-    "prometheus-client>=0.25,<1",
     "pydantic-settings>=2.14,<3",
     "pyjwt>=2.10,<3",
     "python-multipart>=0.0.31,<1",
@@ -24,13 +25,6 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.50,<3",
     "structlog>=25,<27",
     "uvicorn[standard]>=0.48,<1",
-]
-
-[project.optional-dependencies]
-otel = [
-    "opentelemetry-exporter-otlp-proto-http>=1.42,<2",
-    "opentelemetry-instrumentation-fastapi>=0.63b1",
-    "opentelemetry-sdk>=1.42,<2",
 ]
 
 [dependency-groups]

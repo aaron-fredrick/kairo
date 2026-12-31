@@ -16,7 +16,8 @@ pub struct Config {
     pub internal_secret: String,
     pub recheck_interval: Duration,
     pub log_level: String,
-    pub log_json: bool,
+    /// Unset: readable lines in a terminal, otherwise JSON.
+    pub log_json: Option<bool>,
 }
 
 impl Config {
@@ -60,7 +61,9 @@ impl Config {
             internal_secret,
             recheck_interval: Duration::from_secs_f64(recheck_seconds),
             log_level: find("LOG_LEVEL").unwrap_or_else(|| "info".to_owned()),
-            log_json: parse_or(find("LOG_JSON"), "LOG_JSON", false)?,
+            log_json: find("LOG_JSON")
+                .map(|value| parse_or(Some(value), "LOG_JSON", false))
+                .transpose()?,
         })
     }
 }

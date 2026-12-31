@@ -25,7 +25,9 @@ Settings are environment variables, or files with the lowercase name in `/run/se
 | `INTERNAL_SECRET` | Required. The same as core's, at least 32 characters |
 | `HOST`, `PORT` | Where to listen; `127.0.0.1` and `8100` by default |
 | `ACCESS_RECHECK_SECONDS` | How often open connections are checked again; 30 by default, at most 45 |
-| `LOG_LEVEL`, `LOG_JSON` | `info` and `false` by default |
+| `LOG_LEVEL` | `info` by default |
+| `LOG_JSON` | By default, readable lines in a terminal and JSON everywhere else |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send traces and metrics; nowhere by default. See [Telemetry](../../docs/architecture/telemetry.md) |
 
 Browsers find the gateway in one of two ways:
 

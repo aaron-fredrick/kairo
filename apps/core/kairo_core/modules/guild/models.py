@@ -21,6 +21,8 @@ class ServerSettings(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(50))
     join_policy: Mapped[str] = mapped_column(String(20))
     allow_guests: Mapped[bool]
+    # Which file storage belongs to this server.
+    storage_id: Mapped[str | None] = mapped_column(String(32))
 
 
 class Role(Base, TimestampMixin):

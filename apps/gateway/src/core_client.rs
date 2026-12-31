@@ -1,11 +1,17 @@
 //! Core's internal API. Core decides who may see what; the gateway only asks.
 
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 use axum::http::StatusCode;
 use reqwest::{Client, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tracing::{Instrument, field, info_span};
+
+use crate::telemetry;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -125,14 +131,32 @@ impl CoreClient {
     }
 
     async fn post(&self, action: &str, body: &impl Serialize) -> Result<Response, CoreError> {
-        let response = self
+        let span = info_span!(
+            "POST",
+            otel.name = format!("POST /internal/{action}"),
+            otel.kind = "client",
+            otel.status_code = field::Empty,
+            http.request.method = "POST",
+            http.response.status_code = field::Empty,
+        );
+        let mut request = self
             .http
             .post(format!("{}/internal/{action}", self.base_url))
-            .header("X-Internal-Secret", &self.secret)
-            .json(body)
-            .send()
-            .await
-            .map_err(unavailable)?;
+            .header("X-Internal-Secret", &self.secret);
+        for (name, value) in telemetry::trace_headers(&span) {
+            request = request.header(name, value);
+        }
+        let started = Instant::now();
+        let result = request.json(body).send().instrument(span.clone()).await;
+        let status = result.as_ref().ok().map(|answer| answer.status().as_u16());
+        telemetry::record_core_request(action, status, started.elapsed());
+        if let Some(status) = status {
+            span.record("http.response.status_code", status);
+        }
+        if status.is_none_or(|status| status >= 400) {
+            span.record("otel.status_code", "ERROR");
+        }
+        let response = result.map_err(unavailable)?;
 
         match response.status() {
             status if status.is_success() => Ok(response),

@@ -76,7 +76,7 @@ async def refresh(request: RefreshRequest, auth: AuthServiceDep) -> SignedInResp
 async def logout(
     user: CurrentUser, session_id: CurrentSessionId, auth: AuthServiceDep, events: EventBusDep
 ) -> None:
-    await auth.logout(session_id)
+    await auth.logout(user, session_id)
     await publish_server_changed(events, user_id=user.id)
 
 

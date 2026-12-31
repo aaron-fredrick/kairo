@@ -21,6 +21,7 @@
     [
       canManage && { label: 'New channel', icon: 'plus', run: () => open('channel') },
       canManage && { label: 'New category', icon: 'folder', run: () => open('category') },
+      chat.can('administrator') && { label: 'Dashboard', icon: 'chart', run: () => open('dashboard') },
       hasSettings && { label: 'Server settings', icon: 'settings', run: () => open('settings') },
     ].filter(Boolean),
   );
