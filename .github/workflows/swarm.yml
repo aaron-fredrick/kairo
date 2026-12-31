@@ -74,9 +74,10 @@ jobs:
             docker network disconnect servers "$server"
           echo "UNPLUGGED=$server" >> "$GITHUB_ENV"
       - name: Wait until the others have taken over
+        timeout-minutes: 4
         run: |
-          timeout 120 sh -c 'until docker exec server-1 docker node ls \
-            --format "{{.Hostname}} {{.Status}}" | grep -q "$UNPLUGGED Down"; do sleep 1; done'
+          until docker exec server-1 docker node ls --format '{{.Hostname}} {{.Status}}' |
+            grep -q "$UNPLUGGED Down"; do sleep 1; done
           timeout 120 sh dev/wait_for_swarm.sh docker exec server-1
       - name: Chat and share a picture without that server
         run: uv run --project apps/core python dev/check_setup.py "$URL"
