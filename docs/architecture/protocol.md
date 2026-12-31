@@ -1,7 +1,7 @@
 # Event protocol
 
 How a client and a server talk live. Core and the gateway both speak it, and both must pass
-[the same tests](../../dev/tests/test_protocol.py). Everything else goes over HTTP.
+[the same tests](../../dev/tests/integration/test_protocol.py). Everything else goes over HTTP.
 
 A channel is called a *room* in the API.
 

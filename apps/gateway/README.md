@@ -48,4 +48,5 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The behaviour itself is tested together with core, in [dev/tests](../../dev/README.md).
+`cargo test` leaves out the component tests in `tests`, which need a Redis.
+[Testing](../../docs/testing.md) says how to run them, and how the gateway is tested with core.

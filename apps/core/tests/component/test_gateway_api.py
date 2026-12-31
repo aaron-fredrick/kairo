@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import join
+from tests.component.conftest import join
 
 SECRET = "internal-secret-that-is-long-enough"
 HEADERS = {"X-Internal-Secret": SECRET}

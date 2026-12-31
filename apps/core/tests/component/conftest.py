@@ -1,5 +1,4 @@
 import asyncio
-import io
 import os
 import uuid
 from collections.abc import Callable, Iterator
@@ -9,7 +8,6 @@ from pathlib import Path
 import asyncpg
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from kairo_core.app import create_app
 from kairo_core.config import Settings
@@ -189,9 +187,3 @@ def rooms(admin) -> dict[str, int]:
     created = admin.post("/api/rooms", json={"name": "admins", "is_private": True})
     assert created.status_code == 201, created.text
     return {room["name"]: room["id"] for room in admin.get("/api/rooms").json()}
-
-
-def make_image(image_format: str = "PNG", size: tuple[int, int] = (40, 20), **options) -> bytes:
-    output = io.BytesIO()
-    Image.new("RGB", size, "red").save(output, format=image_format, **options)
-    return output.getvalue()

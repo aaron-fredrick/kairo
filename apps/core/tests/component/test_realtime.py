@@ -1,7 +1,8 @@
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from tests.conftest import join, make_image
+from tests.component.conftest import join
+from tests.pictures import make_image
 
 SEND = {"event": "send_message", "room_id": 1}
 

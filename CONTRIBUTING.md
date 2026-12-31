@@ -47,19 +47,13 @@ read these files, so import them again after changing them.
 
 ## Checks
 
-| Workflow | Checks |
-| --- | --- |
-| [Core](.github/workflows/service-core.yml) | Lint, types, tests on SQLite and PostgreSQL, image |
-| [Gateway](.github/workflows/service-gateway.yml) | Lint, Clippy, tests, image |
-| [Web](.github/workflows/service-web.yml) | Lint, types, tests, build |
-| [Integration](.github/workflows/integration.yml) | Event protocol, failover, workers, and every setup in [deploy](deploy/README.md) |
-| [Security](.github/workflows/security.yml) | Code scan, vulnerable dependencies, leaked secrets; also every Monday |
-| [Release](.github/workflows/release.yml) | All of CI, then publishes the images; only on `main` and version tags |
+Pushing to a branch runs the quick checks. A pull request adds the slower tests, and one into `main`
+runs everything. [Testing](docs/testing.md) says what runs when, and how to run it yourself.
 
-[CI](.github/workflows/ci.yml) runs the first four. To run the same checks before pushing:
+A change comes with a test at the lowest level that can show the problem. Before pushing:
 
 ```shell
-cd apps/core && uv run ruff check . ../../dev && uv run pyright && uv run pytest
+cd apps/core && uv run ruff check . ../../dev && uv run pyright && uv run pytest tests/unit
 cd apps/gateway && cargo clippy --all-targets -- -D warnings && cargo test
 cd apps/web && npm run lint && npm run check && npm test
 ```

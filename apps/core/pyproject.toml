@@ -34,8 +34,14 @@ dev = [
     "pytest>=9,<10",
     "pytest-asyncio>=1.4,<2",
     "pytest-cov>=7,<8",
+    "pytest-xdist>=3.8,<4",
     "ruff>=0.14,<1",
     "websockets>=15",
+]
+# Drives a real browser; only dev/tests/e2e needs it.
+e2e = [
+    "axe-playwright-python>=0.1.4,<1",
+    "pytest-playwright>=0.7,<1",
 ]
 
 [build-system]

@@ -12,7 +12,8 @@ from kairo_core.infra.storage import LocalFileStorage
 from kairo_core.infra.storage_identity import WrongStorageError
 from kairo_core.modules.media.preview_queue import RedisPreviewQueue
 from kairo_core.worker import Worker
-from tests.conftest import join, make_image
+from tests.component.conftest import join
+from tests.pictures import make_image
 
 SECRET = "an-internal-secret-that-is-long-enough"
 RETRY_SECONDS = 0.05

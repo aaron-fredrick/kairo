@@ -7,7 +7,8 @@ import pytest
 from sqlalchemy import update
 
 from kairo_core.modules.audit.models import Action, AuditEntry
-from tests.conftest import ADMIN_PASSWORD, PASSWORD, give_role, join, login, make_image, register
+from tests.component.conftest import ADMIN_PASSWORD, PASSWORD, give_role, join, login, register
+from tests.pictures import make_image
 
 
 def activity(admin, **params) -> list[dict]:

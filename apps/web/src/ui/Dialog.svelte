@@ -6,11 +6,16 @@
 
   const id = $props.id();
   let dialog;
+  let isShown = false;
 
   $effect(() => {
     dialog.showModal();
-    // Without this, Safari leaves the page behind focused.
-    return () => dialog?.close();
+    isShown = true;
+    return () => {
+      isShown = false;
+      // Without this, Safari leaves the page behind focused.
+      dialog?.close();
+    };
   });
 
   // Only a click that also began on the backdrop, not a text selection that ended there.
@@ -21,7 +26,7 @@
   bind:this={dialog}
   class={size}
   aria-labelledby={id}
-  {onclose}
+  onclose={() => isShown && onclose()}
   onpointerdown={(event) => (startedOutside = event.target === dialog)}
   onclick={(event) => startedOutside && event.target === dialog && onclose()}
 >

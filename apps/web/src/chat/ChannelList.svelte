@@ -158,7 +158,7 @@
     </button>
   {/if}
 
-  <button type="button" class="me" onclick={() => open('account')} aria-label="Your account">
+  <button type="button" class="me" onclick={() => open('account')}>
     <Avatar person={{ ...chat.me, is_online: chat.isConnected }} showsPresence />
     <span class="who">
       <strong>{chat.me.username}</strong>

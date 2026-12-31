@@ -26,6 +26,7 @@ A phase is finished when everything under "Done when" is true, not when its code
 - [x] Carry over main's features: guests, staff, rooms, messages, files, avatars, presence
 - [x] A test for every problem found in the old code (below)
 - [x] CI that tests what is in the repository, and a container image
+- [x] Tests sorted into [levels](../testing.md), up to browsers using an installed Kairo
 - [x] Remove the folders of the previous design
 
 Problems in the old code that this phase removes:

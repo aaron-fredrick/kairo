@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from tests.conftest import ADMIN_PASSWORD, PASSWORD, join, login, register
+from tests.component.conftest import ADMIN_PASSWORD, PASSWORD, join, login, register
 
 
 def test_guests_get_an_account_each(client):

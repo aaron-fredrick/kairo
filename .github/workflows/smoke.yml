@@ -1,0 +1,103 @@
+# Installs Kairo from its images the way deploy/README.md says, and checks that the main things work.
+name: Smoke
+
+on:
+  workflow_call:
+    inputs:
+      setups:
+        description: Setups in deploy to install, as a JSON list of names
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: ${{ matrix.setup }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KAIRO_CORE_IMAGE: kairo-core:test
+      KAIRO_GATEWAY_IMAGE: kairo-gateway:test
+      # Something on GitHub's computers sometimes uses port 443 already.
+      HTTP_PORT: 18080
+      HTTPS_PORT: 18443
+      URL: http://localhost:18080
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: ${{ fromJSON(inputs.setups) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --project apps/core --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - run: for image in kairo-*.tar.gz; do docker load --input "$image"; done
+
+      - name: Start Solo
+        if: matrix.setup == 'Solo'
+        run: |
+          sh deploy/setup.sh solo
+          docker compose -f deploy/solo/compose.yaml up -d
+      - name: Start Standard, with two workers, a folder for the files, and monitoring
+        if: matrix.setup == 'Standard'
+        run: |
+          sh deploy/setup.sh standard
+          echo "GRAFANA_PASSWORD=$(openssl rand -hex 12)" >> deploy/standard/.env
+          sudo install -d -o 10001 /srv/kairo-files
+          echo "FILES_DIR=/srv/kairo-files" >> deploy/standard/.env
+          docker compose -f deploy/standard/compose.yaml -f deploy/monitoring/compose.yaml \
+            up -d --scale worker=2
+      - name: Start Swarm
+        if: matrix.setup == 'Swarm'
+        run: |
+          docker swarm init --advertise-addr 127.0.0.1
+          docker node update --label-add kairo.data=true "$(docker node ls -q)"
+          sh deploy/swarm/create-secrets.sh > /dev/null
+          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
+
+      - name: Wait until it is ready
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
+      - name: Chat and share a picture
+        run: uv run --project apps/core python dev/check_setup.py "$URL"
+      - name: Check that the files are in the folder
+        if: matrix.setup == 'Standard'
+        run: sudo test -s /srv/kairo-files/kairo-storage-id -a -d /srv/kairo-files/blobs
+      - name: Check that metrics and traces of all services arrive
+        if: matrix.setup == 'Standard'
+        run: |
+          fetch() { docker exec kairo-prometheus-1 wget -qO- "$1" || true; }
+          for _ in $(seq 30); do
+            metrics="$(fetch 'http://localhost:9090/api/v1/query?query=target_info')"
+            # The same addresses that Grafana asks.
+            traces="$(fetch 'http://jaeger:16686/api/services')"
+            # One trace that begins in core and goes on in a worker.
+            shared="$(fetch 'http://jaeger:16686/api/traces?service=kairo-worker&limit=1')"
+            missing=""
+            for service in kairo-core kairo-gateway kairo-worker; do
+              echo "$metrics" | grep -q "$service" || missing="$missing metrics:$service"
+              echo "$traces" | grep -q "$service" || missing="$missing traces:$service"
+            done
+            echo "$shared" | grep -q kairo-core || missing="$missing shared-trace"
+            if [ -z "$missing" ]; then exit 0; fi
+            sleep 2
+          done
+          echo "Missing:$missing"
+          exit 1
+
+      - name: Show how the Swarm services started
+        if: always() && matrix.setup == 'Swarm'
+        run: docker stack ps kairo --no-trunc --format '{{.Name}} | {{.CurrentState}} | {{.Error}}'
+      - name: Show the logs
+        if: failure()
+        run: |
+          for container in $(docker ps -aq); do
+            docker inspect --format '== {{.Name}} {{.State.Status}}' "$container"
+            docker logs --tail 40 "$container" 2>&1
+          done

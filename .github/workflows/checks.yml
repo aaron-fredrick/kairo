@@ -1,20 +1,14 @@
-# Everything a change must pass before it can be merged. Each service has a file of its own;
-# "CI passed" sums them up and is the check that main and dev require.
-name: CI
+# The quick part: each service by itself, and the files around them.
+name: Checks
 
 on:
-  pull_request:
-  push:
-    branches: [dev]
-  workflow_call: # from release.yml
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   core:
@@ -31,12 +25,8 @@ jobs:
     name: Web
     uses: ./.github/workflows/service-web.yml
 
-  integration:
-    name: Integration
-    uses: ./.github/workflows/integration.yml
-
   repository:
-    name: Repository / Lint workflows and setup files
+    name: Setup files / Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -54,13 +44,3 @@ jobs:
         run: >-
           docker run --rm -v "$PWD/deploy/proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
           nginx:1-alpine nginx -t
-
-  passed:
-    name: CI passed
-    if: always()
-    needs: [core, gateway, web, integration, repository]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every job to have succeeded
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1

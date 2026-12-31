@@ -15,6 +15,7 @@
 | Our own code for the spans of requests in core | FastAPI's built-in telemetry records whole addresses, with search texts and invite codes in them | Turning it on and removing those later |
 | The activity log is a table that core writes together with the action | It cannot miss anything, and administrators read it in the app without access to the server | Finding it in the log files |
 | The activity log has no messages, addresses or unknown sign-in names, and is deleted after 90 days | Administrators need to know what happened to the server, not what friends say to each other. A mistyped name can be a password. | Recording everything |
+| Quick tests for every push, everything else for pull requests | Someone working on a branch gets an answer in minutes, and nothing is merged without the slow tests | Running every test every time |
 | SeaweedFS as storage in the Swarm setup | The MinIO image could not be downloaded anonymously when we checked. Compose setups use a local folder. | MinIO |
 | LiveKit for voice | Relaying audio through home routers and firewalls is hard, and already solved there | Writing our own media server |
 | SQLite or PostgreSQL, one migration history | One computer should need no database setup, and moving up should not mean another schema | PostgreSQL only |

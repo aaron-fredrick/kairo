@@ -20,19 +20,20 @@ development. To use real ones, set `KAIRO_DEV_DATABASE_URL` and `KAIRO_DEV_REDIS
 ## Test
 
 ```shell
-uv run --project apps/core pytest dev/tests
+uv run --project apps/core pytest dev/tests/integration
 ```
 
 | Test | Checks |
 | --- | --- |
-| `test_protocol.py` | Core and the gateway both follow the [event protocol](../docs/architecture/protocol.md) |
-| `test_failover.py` | Six people chat while a copy of the gateway, core or Redis is stopped or killed. Everyone must end up with every message exactly once. |
-| `test_workers.py` | Someone shares pictures while a worker is stopped or killed. Every picture must get its previews. |
-| `test_telemetry.py` | One message is one trace through the gateway, core and the worker, in the [format](../docs/architecture/telemetry.md) all services share. A worker with the wrong folder refuses to work. |
+| `integration/test_protocol.py` | Core and the gateway both follow the [event protocol](../docs/architecture/protocol.md) |
+| `integration/test_failover.py` | Six people chat while a copy of the gateway, core or Redis is stopped or killed. Everyone must end up with every message exactly once. |
+| `integration/test_workers.py` | Someone shares pictures while a worker is stopped or killed. Every picture must get its previews. |
+| `integration/test_telemetry.py` | One message is one trace through the gateway, core and the worker, in the [format](../docs/architecture/telemetry.md) all services share. A worker with the wrong folder refuses to work. |
+| `e2e/test_chat.py` | People chat, share a picture, invite someone and use the dashboard in a browser |
+| `e2e/test_accessibility.py` | The same with a keyboard, on a phone, and checked for known barriers |
 
-Tests with two copies of core need PostgreSQL and are skipped without it. Set
-`KAIRO_TEST_POSTGRES_URL` to a server where databases may be created, and `KAIRO_TEST_REDIS_URL` to
-test with a real Redis.
+[Testing](../docs/testing.md) explains the levels, what the browser tests need, and how to use a real
+PostgreSQL and Redis.
 
 ## Check a server
 

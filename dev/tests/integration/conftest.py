@@ -1,14 +1,10 @@
 import asyncio
 import os
-import sys
 import uuid
 from collections.abc import Iterator
-from pathlib import Path
 
 import asyncpg
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # Set these to test with real services. Without PostgreSQL, tests of several copies of core skip.
 POSTGRES_URL = os.environ.get("KAIRO_TEST_POSTGRES_URL")

@@ -91,4 +91,4 @@ kept in the database for `AUDIT_DAYS`, 90 by default. It has no messages and no 
 3. Write logs as above.
 4. Use the names of the [semantic conventions](https://opentelemetry.io/docs/specs/semconv/), and
    `kairo.` for what they do not cover.
-5. Add it to [test_telemetry.py](../../dev/tests/test_telemetry.py).
+5. Add it to [test_telemetry.py](../../dev/tests/integration/test_telemetry.py).
