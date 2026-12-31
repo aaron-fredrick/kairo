@@ -1,0 +1,153 @@
+# Installs Kairo on three servers with Docker Swarm, the way deploy/README.md says, and unplugs one of
+# them during a chat. Then it backs up, loses everything and restores, as deploy/backup.md says.
+# Each server is a container with its own Docker, and they reach each other only over a network.
+name: Swarm
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  servers:
+    name: Three servers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KAIRO_CORE_IMAGE: kairo-core:test
+      KAIRO_GATEWAY_IMAGE: kairo-gateway:test
+      # Server 1 has the proxy.
+      URL: http://localhost:18081
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --project apps/core --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+
+      - name: Start three servers
+        run: |
+          docker network create --subnet 10.90.0.0/24 servers
+          for n in 1 2 3; do
+            docker run --detach --privileged --name "server-$n" --hostname "server-$n" \
+              --network servers --publish "1808$n:80" \
+              --env KAIRO_CORE_IMAGE --env KAIRO_GATEWAY_IMAGE \
+              --volume "$PWD:/kairo" --workdir /kairo --volume /lib/modules:/lib/modules:ro \
+              docker:29-dind dockerd
+          done
+          for n in 1 2 3; do
+            timeout 60 sh -c "until docker exec server-$n docker info > /dev/null 2>&1; do sleep 1; done"
+            for image in kairo-*.tar.gz; do docker exec -i "server-$n" docker load < "$image"; done
+          done
+      - name: Join them to a Swarm
+        run: |
+          docker exec server-1 docker swarm init --advertise-addr eth0
+          token="$(docker exec server-1 docker swarm join-token --quiet worker)"
+          for n in 2 3; do
+            docker exec "server-$n" docker swarm join --token "$token" server-1:2377
+          done
+          docker exec server-1 docker node update --label-add kairo.data=true server-1
+      - name: Start Kairo
+        run: |
+          docker exec -i server-1 sh -e << 'EOF'
+          sh deploy/swarm/create-secrets.sh > /dev/null
+          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
+          EOF
+      - name: Wait until every copy runs
+        run: |
+          timeout 240 sh dev/wait_for_swarm.sh docker exec server-1
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 60 --retry-delay 2 --retry-all-errors "$URL/health/ready"
+      - name: Chat and share a picture
+        run: uv run --project apps/core python dev/check_setup.py "$URL"
+
+      - name: Unplug a server with a gateway during a chat
+        run: |
+          server="$(docker exec server-1 docker service ps kairo_gateway \
+            --filter desired-state=running --format '{{.Node}}' | grep -v server-1 | head -n 1)"
+          echo "Unplugging $server, which runs:"
+          docker exec server-1 docker node ps "$server" --filter desired-state=running --format '{{.Name}}'
+          uv run --project apps/core python dev/failover.py "$URL" \
+            docker network disconnect servers "$server"
+          echo "UNPLUGGED=$server" >> "$GITHUB_ENV"
+      - name: Wait until the others have taken over
+        timeout-minutes: 4
+        run: |
+          until docker exec server-1 docker node ls --format '{{.Hostname}} {{.Status}}' |
+            grep -q "$UNPLUGGED Down"; do sleep 1; done
+          timeout 120 sh dev/wait_for_swarm.sh docker exec server-1
+      - name: Chat and share a picture without that server
+        run: uv run --project apps/core python dev/check_setup.py "$URL"
+
+      - name: Back up
+        # The commands from deploy/backup.md.
+        run: |
+          docker exec -i server-1 sh -ex << 'EOF'
+          mkdir backup
+          docker service scale kairo_proxy=0 kairo_gateway=0 kairo_worker=0 kairo_core=0 kairo_storage=0
+          docker exec $(docker ps -q -f name=kairo_postgres) pg_dump -U kairo -Fc -f /tmp/database.dump kairo
+          docker cp $(docker ps -q -f name=kairo_postgres):/tmp/database.dump backup/database.dump
+          docker run --rm -v kairo_files:/data -v "$PWD/backup:/backup" alpine tar -C /data -cf /backup/files.tar .
+          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
+          EOF
+      - name: Lose everything
+        run: |
+          docker exec -i server-1 sh -ex << 'EOF'
+          docker stack rm kairo
+          timeout 90 sh -c 'until docker volume rm --force kairo_database kairo_files; do sleep 2; done'
+          timeout 90 sh -c 'while docker network ls | grep kairo_; do sleep 2; done'
+          docker secret rm $(docker secret ls --quiet)
+          EOF
+      - name: Install it again and restore
+        # The commands from deploy/README.md and deploy/backup.md.
+        run: |
+          docker exec -i server-1 sh -e << 'EOF'
+          sh deploy/swarm/create-secrets.sh > /dev/null
+          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
+          EOF
+          timeout 240 sh dev/wait_for_swarm.sh docker exec server-1
+          docker exec -i server-1 sh -ex << 'EOF'
+          docker service scale kairo_proxy=0 kairo_gateway=0 kairo_worker=0 kairo_core=0 kairo_storage=0
+          docker cp backup/database.dump $(docker ps -q -f name=kairo_postgres):/tmp/database.dump
+          docker exec $(docker ps -q -f name=kairo_postgres) dropdb -U kairo --force kairo
+          docker exec $(docker ps -q -f name=kairo_postgres) createdb -U kairo kairo
+          docker exec $(docker ps -q -f name=kairo_postgres) pg_restore -U kairo -d kairo /tmp/database.dump
+          docker run --rm -v kairo_files:/data -v "$PWD/backup:/backup" alpine sh -c 'rm -rf /data/* && tar -C /data -xf /backup/files.tar'
+          docker service update --force kairo_migrate
+          docker stack deploy --resolve-image never --detach=true -c deploy/swarm/stack.yaml kairo
+          EOF
+      - name: Look for the message and the picture
+        run: |
+          timeout 240 sh dev/wait_for_swarm.sh docker exec server-1
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 60 --retry-delay 2 --retry-all-errors "$URL/health/ready"
+          uv run --project apps/core python dev/check_setup.py "$URL" --restored
+
+      - name: Show how the services started
+        if: always()
+        run: |
+          docker exec server-1 docker stack ps kairo --no-trunc \
+            --format '{{.Name}} | {{.Node}} | {{.CurrentState}} | {{.Error}}'
+      - name: Show the pictures that wait for a preview
+        if: failure()
+        run: |
+          docker exec -i server-1 sh << 'EOF'
+          redis="docker exec $(docker ps -q -f name=kairo_redis) redis-cli"
+          $redis time
+          $redis xinfo groups jobs:previews
+          $redis xinfo consumers jobs:previews workers
+          $redis xpending jobs:previews workers - + 10
+          EOF
+      - name: Show the logs
+        if: failure()
+        run: |
+          for n in 1 2 3; do
+            docker logs --tail 40 "server-$n" 2>&1
+            docker exec "server-$n" sh -c 'for container in $(docker ps -aq); do
+              docker inspect --format "== $(hostname) {{.Name}} {{.State.Status}}" "$container"
+              docker logs --tail 40 "$container" 2>&1
+            done'
+          done

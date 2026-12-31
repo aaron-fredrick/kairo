@@ -74,7 +74,8 @@ app works against core.
 
 ### Phase 4: Hosting
 
-- [x] Compose files for Solo and Standard, and a Swarm stack ([deploy](../../deploy/README.md))
+- [x] Compose files for Solo and Standard, and a Swarm stack, tested on three servers
+      ([deploy](../../deploy/README.md))
 - [ ] Kubernetes manifests
 - [ ] Installation without containers on Windows, macOS and Linux
 - [x] Separate worker for previews, in any number of copies
@@ -84,7 +85,7 @@ app works against core.
 - [ ] Push notifications
 - [x] Guide for [backup and restore](../../deploy/backup.md), tested in CI
 - [ ] Guides: load balancing, HTTPS, access from the internet, your own PostgreSQL, Redis or
-      storage, moving from Solo to Standard, backup of a Swarm
+      storage, moving from Solo to Standard
 - [x] Published images for x86
 - [ ] Published images for ARM
 

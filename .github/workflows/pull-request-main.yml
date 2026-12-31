@@ -1,4 +1,4 @@
-# What must pass before a release: the same as for dev, and also failover, Swarm and every browser.
+# What must pass before a release: the same as for dev, and also failover and every browser.
 # "CI passed" sums it up, and is the check that the branch rules ask for.
 name: Pull request to main
 
@@ -38,8 +38,11 @@ jobs:
     name: Smoke
     needs: images
     uses: ./.github/workflows/smoke.yml
-    with:
-      setups: '["Solo", "Standard", "Swarm"]'
+
+  swarm:
+    name: Swarm
+    needs: images
+    uses: ./.github/workflows/swarm.yml
 
   e2e:
     name: End to end
@@ -51,7 +54,7 @@ jobs:
   passed:
     name: CI passed
     if: always()
-    needs: [checks, integration, images, smoke, e2e]
+    needs: [checks, integration, images, smoke, swarm, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to have succeeded

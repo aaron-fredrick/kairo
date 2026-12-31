@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import io
 import json
+import os
 
 import httpx
 from PIL import Image
@@ -61,7 +62,9 @@ async def _join(http: httpx.AsyncClient) -> str:
 
 async def _send_picture(http: httpx.AsyncClient, token: str) -> dict:
     picture = io.BytesIO()
-    Image.effect_noise((300, 200), 50).save(picture, format="PNG")
+    # A new one each time: the server recognises a file it knows, and makes no previews again.
+    pixels = os.urandom(300 * 200 * 3)
+    Image.frombytes("RGB", (300, 200), pixels).save(picture, format="PNG")
     files = {"file": ("check.png", picture.getvalue())}
     upload = await http.post("/api/data/upload/file", files=files, headers=_as(token))
     body = {
