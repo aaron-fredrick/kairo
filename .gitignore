@@ -22,6 +22,7 @@ wheels/
 .installed.cfg
 *.egg
 .pytest_cache/
+.ruff_cache/
 tests/.pytest_db/
 .coverage
 .coverage.*
@@ -42,7 +43,11 @@ node_modules/
 frontend/dist/
 frontend/.svelte-kit/
 frontend/build/
-/app_backend/static/
+frontend/coverage/
+apps/web/coverage/
+apps/web/dist/
+apps/web/.svelte-kit/
+
 
 # Local Dev/Environment
 .env
@@ -50,6 +55,7 @@ frontend/build/
 .env.development.local
 .env.test.local
 .env.production.local
+
 
 # Databases, Cache & Storage
 *.db
@@ -66,8 +72,8 @@ data/
 *.swp
 *~
 
-# Caddy / Tunnels (local Caddyfile is gitignored; use Caddyfile.example)
-Caddyfile
-!Caddyfile.example
-!Caddyfile.dev.example
+# Tunnels
 ngrok.yml
+apps/apps.code-workspace
+
+postman/

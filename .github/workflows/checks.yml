@@ -1,0 +1,46 @@
+# The quick part: each service by itself, and the files around them.
+name: Checks
+
+on:
+  workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Core
+    uses: ./.github/workflows/service-core.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  gateway:
+    name: Gateway
+    uses: ./.github/workflows/service-gateway.yml
+
+  web:
+    name: Web
+    uses: ./.github/workflows/service-web.yml
+
+  repository:
+    name: Setup files / Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Check Dockerfiles
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo hadolint/hadolint:v2.19.0 \
+            hadolint --failure-threshold warning --ignore DL3008 \
+            apps/core/Dockerfile apps/gateway/Dockerfile
+      - name: Check scripts
+        run: shellcheck deploy/setup.sh deploy/swarm/create-secrets.sh
+      - name: Check the Nginx example
+        run: >-
+          docker run --rm -v "$PWD/deploy/proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+          nginx:1-alpine nginx -t

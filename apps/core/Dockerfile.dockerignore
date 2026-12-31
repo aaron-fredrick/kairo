@@ -1,0 +1,9 @@
+*
+!apps/core/pyproject.toml
+!apps/core/uv.lock
+!apps/core/kairo_core
+!apps/core/migrations
+!apps/web
+**/node_modules
+**/dist
+**/__pycache__

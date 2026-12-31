@@ -1,0 +1,25 @@
+# One computer, a group of friends: core with a SQLite database, in one container.
+#
+#   sh deploy/setup.sh solo          (Windows: pwsh deploy/setup.ps1 solo)
+#   docker compose -f deploy/solo/compose.yaml up -d
+
+name: kairo
+
+services:
+  core:
+    image: ${KAIRO_CORE_IMAGE:-ghcr.io/aaron-fredrick/kairo-core:latest}
+    build:
+      context: ../..
+      dockerfile: apps/core/Dockerfile
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?run deploy/setup first}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run deploy/setup first}
+    ports:
+      - "${HTTP_PORT:-8000}:8000"
+    volumes:
+      # A Docker volume, or a folder on this computer.
+      - ${DATA_DIR:-data}:/data
+
+volumes:
+  data:

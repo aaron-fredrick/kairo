@@ -1,0 +1,5 @@
+# The services send their metrics here; nothing is collected from them.
+storage:
+  tsdb:
+    # Several copies send at their own pace, so some values arrive a little late.
+    out_of_order_time_window: 10m

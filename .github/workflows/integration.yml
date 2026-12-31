@@ -1,0 +1,107 @@
+# The services with what they depend on: a real PostgreSQL and Redis, and each other.
+name: Integration
+
+on:
+  workflow_call:
+    inputs:
+      suites:
+        description: Files in dev/tests/integration to run, as a JSON list of names
+        type: string
+        required: true
+    secrets:
+      CODECOV_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Core with PostgreSQL and Redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - name: Repeat the component tests with the real ones
+        run: uv run pytest tests/component -n auto --dist loadgroup --cov --cov-report=xml
+        env:
+          KAIRO_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          KAIRO_TEST_REDIS_URL: redis://localhost:6379/0
+      - name: Report coverage
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: apps/core/coverage.xml
+          flags: core-integration
+          disable_search: true
+
+  services:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.suites) }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/gateway
+      - run: uv sync --project apps/core --locked
+      - run: cargo build --locked
+        working-directory: apps/gateway
+      - name: Run tests
+        run: uv run --project apps/core pytest "dev/tests/integration/test_${SUITE,,}.py"
+        env:
+          SUITE: ${{ matrix.suite }}
+          KAIRO_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          KAIRO_TEST_REDIS_URL: redis://localhost:6379/0
+      - name: Run the test that restarts Redis
+        if: matrix.suite == 'Failover'
+        run: uv run --project apps/core pytest dev/tests/integration/test_failover.py -k redis_restarts

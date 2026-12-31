@@ -1,0 +1,81 @@
+[project]
+name = "kairo-core"
+version = "0.1.0"
+description = "Kairo core: accounts, rooms, messages and media"
+readme = "README.md"
+requires-python = "~=3.12.0"
+license = "MIT"
+authors = [{ name = "Aaron Fredrick" }]
+dependencies = [
+    "aiosqlite>=0.22,<1",
+    "alembic>=1.18,<2",
+    "asyncpg>=0.31,<1",
+    "bcrypt>=5,<6",
+    "boto3>=1.43,<2",
+    "fastapi>=0.136,<1",
+    "httpx>=0.28,<1",
+    "opentelemetry-exporter-otlp-proto-http>=1.42,<2",
+    "opentelemetry-sdk>=1.42,<2",
+    "pdf2image>=1.17,<2",
+    "pillow>=13,<14",
+    "pydantic-settings>=2.14,<3",
+    "pyjwt>=2.10,<3",
+    "python-multipart>=0.0.31,<1",
+    "redis>=7,<9",
+    "sqlalchemy[asyncio]>=2.0.50,<3",
+    "structlog>=25,<27",
+    "uvicorn[standard]>=0.48,<1",
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.30,<3",
+    "pyright[nodejs]>=1.1.400,<2",
+    "pytest>=9,<10",
+    "pytest-asyncio>=1.4,<2",
+    "pytest-cov>=7,<8",
+    "pytest-xdist>=3.8,<4",
+    "ruff>=0.14,<1",
+    "websockets>=15",
+]
+# Drives a real browser; only dev/tests/e2e needs it.
+e2e = [
+    "axe-playwright-python>=0.1.4,<1",
+    "pytest-playwright>=0.7,<1",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["kairo_core*"]
+
+[tool.setuptools.package-data]
+"kairo_core.modules.auth" = ["words/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["B008"] # FastAPI declares dependencies as argument defaults
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pyright]
+include = ["kairo_core"]
+typeCheckingMode = "standard"
+
+[tool.coverage.run]
+# SQLAlchemy runs database calls in greenlets; without this, code after them is not counted.
+concurrency = ["greenlet", "thread"]
+source = ["kairo_core"]
+branch = true

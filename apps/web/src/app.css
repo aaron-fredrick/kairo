@@ -1,0 +1,277 @@
+/* Design tokens and base styles. The reasons are in docs/design/README.md. */
+
+:root {
+  color-scheme: dark light;
+
+  --ground: light-dark(#fbf9f5, #171512);
+  --panel: light-dark(#f1ede5, #1e1b17);
+  --raised: light-dark(#ffffff, #28241e);
+  --hover: light-dark(#e7e1d5, #2c2821);
+  --line: light-dark(#d8d0c1, #38332b);
+  --control-line: light-dark(#8f8674, #7a7161);
+
+  --text: light-dark(#25211a, #ece6da);
+  --text-soft: light-dark(#5c5548, #b8af9f);
+  --text-faint: light-dark(#6b6354, #978e7e);
+
+  --accent: #e8a33d;
+  --on-accent: #1c1507;
+  --accent-text: light-dark(#855000, #eeb055);
+  --accent-wash: light-dark(#f8e6c6, #332816);
+  --danger: light-dark(#ab3324, #ee8373);
+  --danger-fill: #b23a2b;
+  --online: light-dark(#4b7a36, #8abb72);
+
+  --text-s: 0.8125rem;
+  --text-m: 0.9375rem;
+  --text-l: 1.125rem;
+  --text-xl: 1.5rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
+
+  --radius: 6px;
+  --control: 36px;
+  --rail: 60px;
+
+  --quick: 130ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-line) transparent;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: var(--text-m) / 1.5 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+a {
+  color: var(--accent-text);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* -- Controls -- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: transparent;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--quick), transform var(--quick);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button:disabled {
+  opacity: 0.55;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #f0b257;
+}
+
+.button.danger {
+  border-color: var(--danger-fill);
+  background: var(--danger-fill);
+  color: #fff;
+}
+
+.button.danger:hover:not(:disabled) {
+  background: #9d3023;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-soft);
+  transition: background-color var(--quick), color var(--quick);
+}
+
+.icon-button:hover:not(:disabled),
+.icon-button[aria-expanded='true'],
+.icon-button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field small,
+.hint {
+  color: var(--text-faint);
+  font-size: var(--text-s);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--control);
+  padding: 6px var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--ground);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 6px 0;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.check small {
+  display: block;
+  color: var(--text-faint);
+  font-size: var(--text-s);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.problem {
+  color: var(--danger);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .check {
+    padding: 11px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* Not a very short duration: that would add a transition to everything without one. */
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

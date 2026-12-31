@@ -1,0 +1,78 @@
+"""What the gateway asks core. Present only when INTERNAL_SECRET is set."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from kairo_core.dependencies import (
+    AuthServiceDep,
+    GuildServiceDep,
+    MessageServiceDep,
+    require_internal_secret,
+)
+from kairo_core.modules.auth.schemas import UserSummary
+from kairo_core.modules.message.schemas import parse_outgoing
+
+router = APIRouter(
+    prefix="/internal", dependencies=[Depends(require_internal_secret)], include_in_schema=False
+)
+
+
+class AuthorizeRequest(BaseModel):
+    token: str
+
+
+class VisibleRoomsResponse(BaseModel):
+    room_ids: list[int]
+
+
+class AuthorizeResponse(VisibleRoomsResponse):
+    session_id: str
+    user: UserSummary
+
+
+class SessionReference(BaseModel):
+    """An open connection's session. Its access token has usually expired by now."""
+
+    session_id: str
+    user_id: int
+
+
+class SendRequest(SessionReference):
+    room_id: int
+    message: dict[str, Any]
+
+
+class SendResponse(BaseModel):
+    # Set if the message had been sent before, to confirm it to its sender directly.
+    earlier_event: dict[str, Any] | None
+
+
+@router.post("/authorize")
+async def authorize(
+    request: AuthorizeRequest, auth: AuthServiceDep, guild: GuildServiceDep
+) -> AuthorizeResponse:
+    user, session_id = await auth.authenticate(request.token)
+    rooms = await guild.list_visible_rooms(user)
+    return AuthorizeResponse(
+        session_id=session_id, user=UserSummary.build(user), room_ids=[room.id for room in rooms]
+    )
+
+
+@router.post("/recheck")
+async def recheck(
+    session: SessionReference, auth: AuthServiceDep, guild: GuildServiceDep
+) -> VisibleRoomsResponse:
+    user = await auth.require_session(session.session_id, session.user_id)
+    rooms = await guild.list_visible_rooms(user)
+    return VisibleRoomsResponse(room_ids=[room.id for room in rooms])
+
+
+@router.post("/messages")
+async def send_message(
+    request: SendRequest, auth: AuthServiceDep, messages: MessageServiceDep
+) -> SendResponse:
+    user = await auth.require_session(request.session_id, request.user_id)
+    sent = await messages.send_room_message(user, request.room_id, parse_outgoing(request.message))
+    return SendResponse(earlier_event=None if sent.is_new else sent.message.to_event())
