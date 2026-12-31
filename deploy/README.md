@@ -64,21 +64,65 @@ in the menu beside the server's name.
 
 ## Swarm
 
-On a manager, choose the server that keeps the database and the files, then create the secrets and
-start:
+For a group too large for one server, or when a server may fail without ending the chat. You need two
+or more Linux servers with [Docker Engine](https://docs.docker.com/engine/install/); Docker Desktop
+cannot take part. The first one keeps the database and the files, and visitors connect to it.
+
+**1. Open the ports.** The servers must reach each other on these:
+
+| Port | For |
+| --- | --- |
+| 2377 TCP | Managing the Swarm, on the first server only |
+| 7946 TCP and UDP | Finding each other |
+| 4789 UDP | Everything Kairo's services send each other |
+
+Open them only between the servers, never to the internet: port 4789 has no protection of its own, and
+messages pass through it unencrypted. Use a private network or a VPN between them. Visitors need only
+80 and 443 on the first server.
+
+**2. Join the servers.** On the first one, with the address the others reach it at:
 
 ```shell
-docker node update --label-add kairo.data=true <server>
+docker swarm init --advertise-addr <address>
+```
+
+It prints a `docker swarm join` command. Run that on every other server. `docker node ls` on the first
+one then lists them all.
+
+**3. Start Kairo.** On the first server, in this repository:
+
+```shell
+docker node update --label-add kairo.data=true $(docker node ls -q -f role=manager)
 sh deploy/swarm/create-secrets.sh
 docker stack deploy -c deploy/swarm/stack.yaml kairo
 ```
 
-Core restarts until the `migrate` job has prepared the database, which is normal on the first start.
-Any copy of core, the gateway or the worker can be stopped without losing a message. The database,
-the storage, Redis and the proxy run once each, so the server that holds them must stay up. To avoid
-that, use a database, Redis and S3 storage of your own: change the addresses in `stack.yaml`, and
-create the `kairo_database_url`, `kairo_s3_access_key` and `kairo_s3_secret_key` secrets with your
-values.
+The second command shows the password for `admin` once. Core restarts until the `migrate` job has
+prepared the database, which is normal on the first start. `docker service ls` shows when every copy
+runs, and `docker stack ps kairo` on which server.
+
+### When a server fails
+
+| Server | What happens |
+| --- | --- |
+| Any other than the first | Nothing is lost. People connected through it reconnect within about a minute, and the remaining servers start the missing copies. |
+| The first | Kairo stops until it is back, because the database, the files, Redis and the proxy run only there |
+
+To survive losing the first one too, use a database, Redis and S3 storage of your own: change the
+addresses in `stack.yaml`, and create the `kairo_database_url`, `kairo_s3_access_key` and
+`kairo_s3_secret_key` secrets with your values. You then also need three managers and a proxy or load
+balancer that does not depend on one server.
+
+### More copies
+
+Change `replicas` in `stack.yaml` and run `docker stack deploy` again. After adding a server, this
+spreads the running copies over it:
+
+```shell
+docker service update --force kairo_gateway
+```
+
+People reconnect by themselves. The same works for `kairo_core` and `kairo_worker`.
 
 ## Where files are kept
 

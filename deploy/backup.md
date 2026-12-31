@@ -61,11 +61,38 @@ Stop core, and copy `apps/core/data` and `apps/core/.env`. To restore, put them 
 
 ## Swarm
 
-There is no tested guide for the database and storage inside the stack yet. If your messages matter,
-use a PostgreSQL and S3 storage that are backed up on their own, as described in
-[Swarm](README.md#swarm).
+This is for the database and storage inside the stack. If you use your own, back those up instead.
+
+Run the commands on the server that keeps the data. It must also be a manager, as in
+[the guide](README.md#swarm). People cannot chat until the last command.
+
+```shell
+mkdir backup
+docker service scale kairo_proxy=0 kairo_gateway=0 kairo_worker=0 kairo_core=0 kairo_storage=0
+docker exec $(docker ps -q -f name=kairo_postgres) pg_dump -U kairo -Fc -f /tmp/database.dump kairo
+docker cp $(docker ps -q -f name=kairo_postgres):/tmp/database.dump backup/database.dump
+docker run --rm -v kairo_files:/data -v "$PWD/backup:/backup" alpine tar -C /data -cf /backup/files.tar .
+docker stack deploy -c deploy/swarm/stack.yaml kairo
+```
+
+To restore, set up the Swarm and start Kairo as in the guide, wait until `docker service ls` shows
+every copy running, and then replace the new, empty database and files:
+
+```shell
+docker service scale kairo_proxy=0 kairo_gateway=0 kairo_worker=0 kairo_core=0 kairo_storage=0
+docker cp backup/database.dump $(docker ps -q -f name=kairo_postgres):/tmp/database.dump
+docker exec $(docker ps -q -f name=kairo_postgres) dropdb -U kairo --force kairo
+docker exec $(docker ps -q -f name=kairo_postgres) createdb -U kairo kairo
+docker exec $(docker ps -q -f name=kairo_postgres) pg_restore -U kairo -d kairo /tmp/database.dump
+docker run --rm -v kairo_files:/data -v "$PWD/backup:/backup" alpine sh -c 'rm -rf /data/* && tar -C /data -xf /backup/files.tar'
+docker service update --force kairo_migrate
+docker stack deploy -c deploy/swarm/stack.yaml kairo
+```
+
+The new Swarm has its own secrets, so everyone has to sign in again. They use the passwords they had,
+and so does `admin`: the password shown by `create-secrets.sh` does not count after restoring.
 
 ## Try your backup
 
 Restore it on another computer once, and look for a picture you know. A backup that was never restored
-is only a hope. CI does the same with the commands above for every pull request.
+is only a hope. CI does the same with the commands for Docker above, for every pull request.
