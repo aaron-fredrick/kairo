@@ -45,14 +45,13 @@ an address of its own. [dev/run.py](../../dev/README.md) does all of this on you
 ## Test it
 
 ```shell
-uv run pytest
+uv run pytest tests/unit
+uv run pytest tests/component -n auto --dist loadgroup
 uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
 
-The tests use SQLite. To run them on PostgreSQL, set `KAIRO_TEST_POSTGRES_URL` to a server where
-they may create databases, such as `postgresql://postgres:password@localhost/postgres`. `KAIRO_TEST_REDIS_URL` does the same
-for Redis; the database it names is emptied.
+The tests use SQLite. [Testing](../../docs/testing.md) says how to run them on PostgreSQL and Redis.
 
 ## Change the database
 

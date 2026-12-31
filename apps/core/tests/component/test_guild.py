@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from tests.conftest import ADMIN_PASSWORD, PASSWORD, give_role, join, login, register
+from tests.component.conftest import ADMIN_PASSWORD, PASSWORD, give_role, join, login, register
 
 SETTINGS = {"name": "Friends", "join_policy": "invite_only", "allow_guests": False}
 

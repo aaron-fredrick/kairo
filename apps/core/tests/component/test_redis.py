@@ -15,6 +15,9 @@ from kairo_core.modules.realtime.presence import LocalPresence, RedisPresence
 # Set to a Redis database that may be emptied to run these tests on a real server.
 _REDIS_URL = os.environ.get("KAIRO_TEST_REDIS_URL")
 
+# These tests empty that database, so they must not run at the same time as each other.
+pytestmark = pytest.mark.xdist_group("redis")
+
 
 @pytest.fixture
 async def server() -> FakeServer:

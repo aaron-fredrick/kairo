@@ -6,7 +6,7 @@ import pytest
 
 from kairo_core.__main__ import main
 from kairo_core.infra.storage_identity import WrongStorageError
-from tests.conftest import ADMIN_PASSWORD, join
+from tests.component.conftest import ADMIN_PASSWORD, join
 
 
 def test_the_storage_is_recognised_after_a_restart(start):

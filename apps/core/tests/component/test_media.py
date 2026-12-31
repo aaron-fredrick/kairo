@@ -1,15 +1,14 @@
 import io
 import time
-import zipfile
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from PIL import Image
 from sqlalchemy import update
 
-from kairo_core.modules.media.images import DOCX_MIME, clean_image, render_thumbnails
 from kairo_core.modules.media.models import StagedUpload, Upload
-from tests.conftest import join, make_image
+from tests.component.conftest import join
+from tests.pictures import make_image
 
 
 def _wait_for_thumbnails(person, room_id: int) -> dict:
@@ -112,15 +111,6 @@ def test_photo_metadata_is_removed_but_the_photo_stays_upright(guest, rooms):
     assert stored.size == (20, 40)
 
 
-def test_animations_survive_cleaning():
-    frames = [Image.new("RGB", (10, 10), color) for color in ("red", "green", "blue")]
-    for image_format in ("GIF", "WEBP", "PNG"):
-        output = io.BytesIO()
-        frames[0].save(output, format=image_format, save_all=True, append_images=frames[1:])
-        cleaned, _ = clean_image(output.getvalue())
-        assert Image.open(io.BytesIO(cleaned)).n_frames == 3, image_format
-
-
 def test_a_file_that_only_claims_to_be_an_image_is_not_called_one(guest):
     response = guest.post(
         "/api/data/upload/file",
@@ -138,36 +128,6 @@ def test_previews_are_made_and_shared_between_identical_files(guest, rooms):
         assert preview.headers["content-type"] == "image/webp"
     wrong_size = attachment["thumbnails"]["512"].replace("size=512", "size=7")
     assert guest.get(wrong_size).status_code == 400
-
-
-def _docx(image: bytes | None) -> bytes:
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w") as document:
-        document.writestr("word/document.xml", "<w/>")
-        if image:
-            document.writestr("word/media/image1.png", image)
-    return output.getvalue()
-
-
-@pytest.mark.parametrize(
-    ("data", "mime_type", "is_red"),
-    [
-        (_docx(make_image()), DOCX_MIME, True),
-        (_docx(None), DOCX_MIME, False),
-        (b"broken", DOCX_MIME, False),
-        (b"broken", "application/pdf", False),
-        (b"text", "text/plain", False),
-    ],
-)
-def test_every_file_gets_a_preview(data, mime_type, is_red):
-    thumbnails = render_thumbnails(data, mime_type, "file.xyz")
-    assert set(thumbnails) == {"128", "512", "1024"}
-    red, _, _ = Image.open(io.BytesIO(thumbnails["128"])).convert("RGB").getpixel((2, 2))
-    assert (red > 200) is is_red
-
-
-def test_images_with_absurd_dimensions_are_not_decoded():
-    assert clean_image(make_image(size=(10_000, 6_000))) is None
 
 
 def test_avatars(guest, client):
