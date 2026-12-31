@@ -9,8 +9,8 @@
 Start with Solo unless you know that you need more. All need Docker; to run without it, see the
 [README](../README.md#try-it). Run every command from the repository's root.
 
-The images are published from the first release on. Until then, add `--build` to the `up` commands to
-build them from this folder.
+The images are made for x86 processors. On others, such as a Raspberry Pi, add `--build` to the `up`
+commands to build them from this folder.
 
 ## Solo
 
@@ -120,10 +120,12 @@ example for Nginx. Three things matter:
 
 ## Update
 
+[Make a backup](backup.md) first. Then:
+
 ```shell
 docker compose -f deploy/standard/compose.yaml pull
 docker compose -f deploy/standard/compose.yaml up -d
 ```
 
-Core updates its database when it starts. With Swarm, run `docker stack deploy` again. Make a backup
-first.
+For Solo, use its file instead. Core updates its database when it starts. With Swarm, run
+`docker stack deploy` again.

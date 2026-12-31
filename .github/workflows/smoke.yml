@@ -1,4 +1,5 @@
-# Installs Kairo from its images the way deploy/README.md says, and checks that the main things work.
+# Installs Kairo from its images the way deploy/README.md says, checks that the main things work, and
+# that a backup can be restored.
 name: Smoke
 
 on:
@@ -90,6 +91,47 @@ jobs:
           done
           echo "Missing:$missing"
           exit 1
+
+      - name: Back up, lose everything, and restore
+        if: matrix.setup == 'Solo'
+        # The commands from deploy/backup.md.
+        run: |
+          mkdir backup
+          docker compose -f deploy/solo/compose.yaml stop
+          docker compose -f deploy/solo/compose.yaml run --rm --user root -v "$PWD/backup:/backup" --entrypoint tar core -C /data -cf /backup/files.tar .
+          docker compose -f deploy/solo/compose.yaml start
+          cp deploy/solo/.env backup/solo.env
+          docker compose -f deploy/solo/compose.yaml down --volumes
+          rm deploy/solo/.env
+          cp backup/solo.env deploy/solo/.env
+          docker compose -f deploy/solo/compose.yaml run --rm --user root -v "$PWD/backup:/backup" --entrypoint tar core -C /data -xf /backup/files.tar
+          docker compose -f deploy/solo/compose.yaml up -d
+      - name: Back up, lose everything, and restore
+        if: matrix.setup == 'Standard'
+        # The commands from deploy/backup.md.
+        run: |
+          mkdir backup
+          docker compose -f deploy/standard/compose.yaml stop proxy gateway worker core
+          docker compose -f deploy/standard/compose.yaml exec postgres pg_dump -U kairo -Fc -f /tmp/database.dump kairo
+          docker compose -f deploy/standard/compose.yaml cp postgres:/tmp/database.dump backup/database.dump
+          docker compose -f deploy/standard/compose.yaml run --rm --no-deps --user root -v "$PWD/backup:/backup" --entrypoint tar core -C /data -cf /backup/files.tar .
+          docker compose -f deploy/standard/compose.yaml start
+          cp deploy/standard/.env backup/standard.env
+          docker compose -f deploy/standard/compose.yaml -f deploy/monitoring/compose.yaml down --volumes
+          sudo rm -r /srv/kairo-files deploy/standard/.env
+          sudo install -d -o 10001 /srv/kairo-files
+          cp backup/standard.env deploy/standard/.env
+          docker compose -f deploy/standard/compose.yaml up -d --wait postgres
+          docker compose -f deploy/standard/compose.yaml cp backup/database.dump postgres:/tmp/database.dump
+          docker compose -f deploy/standard/compose.yaml exec postgres pg_restore -U kairo -d kairo /tmp/database.dump
+          docker compose -f deploy/standard/compose.yaml run --rm --no-deps --user root -v "$PWD/backup:/backup" --entrypoint tar core -C /data -xf /backup/files.tar
+          docker compose -f deploy/standard/compose.yaml up -d
+      - name: Look for the message and the picture
+        if: matrix.setup != 'Swarm'
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 90 --retry-delay 2 --retry-all-errors "$URL/health/ready"
+          uv run --project apps/core python dev/check_setup.py "$URL" --restored
 
       - name: Show how the Swarm services started
         if: always() && matrix.setup == 'Swarm'

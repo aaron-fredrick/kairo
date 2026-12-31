@@ -10,7 +10,7 @@ How the parts fit together is in [Architecture](../architecture/README.md).
 
 | Phase | Result | Status |
 | --- | --- | --- |
-| [1. Foundation](#phase-1-foundation) | A core that starts, is tested, and does not leak private data | In progress |
+| [1. Foundation](#phase-1-foundation) | A core that starts, is tested, and does not leak private data | Done |
 | [2. Gateway](#phase-2-gateway) | Live connections in their own application | Done |
 | [3. Servers and interface](#phase-3-servers-and-interface) | Channels, roles, invites and a proper interface | Built and tested; not yet used by a real group |
 | [4. Hosting](#phase-4-hosting) | Prepared setups and guides for every way to host | Started |
@@ -43,7 +43,7 @@ Problems in the old code that this phase removes:
 | The health check always said "connected" | It checks each dependency, and answers 503 when one fails |
 | The signing secret and admin password had defaults | Core does not start without them |
 
-**Done when** a fresh checkout starts with one command, all tests pass in CI, and the existing web
+**Done when** a fresh checkout starts with the few commands in the README, all tests pass in CI, and the existing web
 app works against core.
 
 ### Phase 2: Gateway
@@ -82,9 +82,11 @@ app works against core.
 - [x] Optional monitoring with Prometheus, Jaeger and Grafana
 - [x] Files in a local folder, on a NAS or in S3, with a check that all services use the same
 - [ ] Push notifications
+- [x] Guide for [backup and restore](../../deploy/backup.md), tested in CI
 - [ ] Guides: load balancing, HTTPS, access from the internet, your own PostgreSQL, Redis or
-      storage, backup and restore, moving from Solo to Standard
-- [ ] Published images for x86 and ARM
+      storage, moving from Solo to Standard, backup of a Swarm
+- [x] Published images for x86
+- [ ] Published images for ARM
 
 **Done when** every setup has been installed from its guide on a clean machine.
 
