@@ -42,7 +42,7 @@ uv run --project apps/core python dev/check_setup.py http://localhost
 ```
 
 This signs in to a running server, chats and shares a picture, as a visitor would. It leaves two
-guests and a message behind.
+guests and a message behind. With `--restored`, it looks for that message instead, to check a backup.
 
 ## Measure
 
