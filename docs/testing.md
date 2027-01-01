@@ -10,7 +10,7 @@ the clearer it is what broke. So a problem gets its test at the lowest level tha
 | Unit | One function or class. No database, network or other service. | Wrong rules and calculations, odd input | `apps/core/tests/unit`, `#[cfg(test)]` in `apps/gateway/src`, `*.test.js` in `apps/web/src` |
 | Component | One whole service, used the way others use it, with stand-ins for the other services | A service that breaks its own promises: access, errors, what is saved | `apps/core/tests/component`, `apps/gateway/tests`, `*.component.test.js` in `apps/web/src` |
 | Integration | Services with a real PostgreSQL and Redis, and with each other | Services that misunderstand each other or their database | `apps/core/tests/component` again, `dev/tests/integration` |
-| Smoke | Kairo installed from its images, once per setup in [deploy](../deploy/README.md) | An installation that does not start or misses a part | `dev/check_setup.py` |
+| Smoke | Kairo installed from its images, once per setup in [deploy](../deploy/README.md), then backed up and restored | An installation that does not start or misses a part, and a backup that is not complete | `dev/check_setup.py` |
 | End to end | Browsers using an installed Kairo | What people notice: a broken page, a missing preview, a barrier for keyboards or screen readers | `dev/tests/e2e` |
 
 Failover belongs to integration, but takes longer: services are stopped and killed during a chat, and
@@ -24,7 +24,8 @@ no message may be lost or doubled.
 | Unit and component | yes | yes | yes |
 | Integration | | yes | yes, with failover |
 | Images: build, scan for vulnerabilities | | yes | yes |
-| Smoke | | Solo, Standard | Solo, Standard, Swarm |
+| Smoke | | Solo, Standard | Solo, Standard |
+| Swarm: three servers, one is unplugged during a chat | | yes | yes |
 | End to end | | Chromium | Chromium, Firefox, WebKit |
 | [Security](../.github/workflows/security.yml) | | yes | yes, and every Monday |
 | Workflow | [branch.yml](../.github/workflows/branch.yml) | [pull-request-dev.yml](../.github/workflows/pull-request-dev.yml) | [pull-request-main.yml](../.github/workflows/pull-request-main.yml), [release.yml](../.github/workflows/release.yml) |

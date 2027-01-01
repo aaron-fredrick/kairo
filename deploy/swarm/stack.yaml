@@ -3,7 +3,7 @@
 #   sh deploy/swarm/create-secrets.sh
 #   docker stack deploy -c deploy/swarm/stack.yaml kairo
 #
-# The database, the files and the proxy stay on the server labelled for them:
+# The database, the files, Redis and the proxy stay on the server labelled for them:
 #
 #   docker node update --label-add kairo.data=true <server>
 
@@ -110,6 +110,8 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--save", ""]
     deploy:
+      # Losing any other server must not interrupt everyone.
+      placement: *on-data-server
       restart_policy: *restart
 
   storage:

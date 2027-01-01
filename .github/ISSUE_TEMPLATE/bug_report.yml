@@ -1,61 +1,51 @@
-name: Bug Report
-description: Create a report to help us improve Kairo
-title: "[Bug]: "
-labels: ["bug", "triage"]
-assignees: []
+name: Bug report
+description: Something does not work
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: |
-        Thank you for taking the time to report a bug in Kairo! Please provide as much detail as possible.
-  - type: input
-    id: version
-    attributes:
-      label: Kairo Version
-      description: What version of Kairo are you running?
-      placeholder: e.g., 1.0.0
-    validations:
-      required: true
-  - type: dropdown
-    id: environment
-    attributes:
-      label: Environment
-      description: Are you running via Docker or native/local?
-      options:
-        - Docker Compose
-        - Native (start.sh / start.bat)
-        - Kubernetes
-        - Other
-    validations:
-      required: true
+      value: >-
+        If this could be used against people's servers, please report it
+        [privately](https://github.com/aaron-fredrick/kairo/security/advisories/new) instead.
   - type: textarea
-    id: description
+    id: problem
     attributes:
-      label: Description
-      description: A clear and concise description of what the bug is.
+      label: What happened, and what did you expect?
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to Reproduce
-      description: How can we reproduce this bug?
-      value: |
-        1. 
-        2. 
-        3. 
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open a channel
+        2. …
     validations:
       required: true
-  - type: textarea
-    id: expected
+  - type: dropdown
+    id: setup
     attributes:
-      label: Expected Behavior
-      description: A clear and concise description of what you expected to happen.
+      label: How does the server run?
+      options:
+        - Solo
+        - Standard
+        - Swarm
+        - Without Docker
+        - I do not know
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit, or when you last updated.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Firefox on Android
   - type: textarea
     id: logs
     attributes:
-      label: Relevant Logs or Screenshots
-      description: Please paste any relevant logs, stack traces, or screenshots here.
-      render: shell
+      label: Logs or screenshots
+      description: Please remove names, messages and passwords first.

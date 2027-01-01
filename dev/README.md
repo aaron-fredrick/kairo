@@ -42,7 +42,16 @@ uv run --project apps/core python dev/check_setup.py http://localhost
 ```
 
 This signs in to a running server, chats and shares a picture, as a visitor would. It leaves two
-guests and a message behind.
+guests and a message behind. With `--restored`, it looks for that message instead, to check a backup.
+
+## Disturb a server
+
+```shell
+uv run --project apps/core python dev/failover.py http://localhost docker stop <container>
+```
+
+Six people chat, the command after the address runs meanwhile, and everyone must end up with every
+message exactly once. CI unplugs one of three Swarm servers this way.
 
 ## Measure
 

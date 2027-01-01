@@ -77,3 +77,6 @@ ngrok.yml
 apps/apps.code-workspace
 
 postman/
+
+# Made with deploy/backup.md; holds secrets and messages
+/backup/
